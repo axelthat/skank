@@ -1,0 +1,74 @@
+error: `true` is a reserved keyword and cannot be used as a name
+ --> input.skank:1:5
+  |
+1 | let true = 1;
+  |     ^^^^
+  = help: Choose a different name
+
+error: `false` is a reserved keyword and cannot be used as a name
+ --> input.skank:2:5
+  |
+2 | let false = 2;
+  |     ^^^^^
+  = help: Choose a different name
+
+error: `Bool` is a reserved keyword and cannot be used as a name
+ --> input.skank:3:5
+  |
+3 | let Bool = 3;
+  |     ^^^^
+  = help: Choose a different name
+
+error: Cannot find `x` in this scope
+  --> input.skank:13:16
+   |
+13 | let j: Bool = -x;
+   |                ^
+
+error: Operator `+` cannot be applied to types `Bool` and `Float64`
+ --> input.skank:4:9
+  |
+4 | let a = true + 1;
+  |         ^^^^^^^^
+
+error: Operator `*` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:5:9
+  |
+5 | let b = 1 * false;
+  |         ^^^^^^^^^
+
+error: Operator `-` cannot be applied to type `Bool`
+ --> input.skank:6:9
+  |
+6 | let c = -true;
+  |         ^^^^^
+
+error: Type `Bool` is not assignable to type `Float64`
+ --> input.skank:7:18
+  |
+7 | let d: Float64 = true;
+  |                  ^^^^
+
+error: Type `Float64` is not assignable to type `Bool`
+ --> input.skank:8:15
+  |
+8 | let e: Bool = 1.5;
+  |               ^^^
+
+error: Operator `%` cannot be applied to types `Bool` and `Bool`
+  --> input.skank:10:15
+   |
+10 | let g: Bool = f % f;
+   |               ^^^^^
+
+error: Operator `+` cannot be applied to types `Bool` and `Float64`
+  --> input.skank:11:11
+   |
+11 | let h = -(f + 1) * 2;
+   |           ^^^^^
+
+error: Operator `-` cannot be applied to types `Float64` and `Bool`
+  --> input.skank:12:15
+   |
+12 | let i: Bool = (1 + 2) - false;
+   |               ^^^^^^^^^^^^^^^

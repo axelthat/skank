@@ -46,7 +46,14 @@ pub const fn contains_reserved_word(word: &[u8]) -> bool {
     false
 }
 
-const KEYWORDS: [TokenKind; 3] = [TokenKind::Let, TokenKind::Mut, TokenKind::Float64];
+const KEYWORDS: [TokenKind; 6] = [
+    TokenKind::Let,
+    TokenKind::Mut,
+    TokenKind::True,
+    TokenKind::False,
+    TokenKind::Float64,
+    TokenKind::Bool,
+];
 
 const LENGTH_MIN: u32 = 3;
 const LENGTH_MAX: u32 = 7;

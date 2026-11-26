@@ -58,6 +58,7 @@ impl Parser<'_> {
         let node = match token.kind {
             TokenKind::IntegerLiteral => Node::IntegerLiteral,
             TokenKind::FloatLiteral => Node::FloatLiteral,
+            TokenKind::True | TokenKind::False => Node::BooleanLiteral,
             TokenKind::Identifier => Node::IdentifierReference,
             TokenKind::Minus => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),

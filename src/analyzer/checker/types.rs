@@ -7,12 +7,14 @@ impl Checker<'_, '_> {
     pub(super) fn resolve_type(&self, node: NodeIndex) -> Type {
         match *self.tree.node(node) {
             Node::Float64Type => Type::Float64,
+            Node::BoolType => Type::Bool,
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
             | Node::FloatLiteral
+            | Node::BooleanLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),

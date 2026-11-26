@@ -1,0 +1,10 @@
+let a = true;
+let b = false;
+let mut c: Bool = true;
+let d: Bool = (false);
+let e = a;
+let mut f: Bool = ((e));
+
+// names that are types in a target
+let Boolean = 1;
+let boolean = Boolean + 1;

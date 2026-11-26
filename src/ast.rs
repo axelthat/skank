@@ -123,8 +123,11 @@ pub enum Node {
     /// A name read as a value, such as `a` in `let b = a + 1;`.
     IdentifierReference,
     Float64Type,
+    BoolType,
     IntegerLiteral,
     FloatLiteral,
+    /// `true` or `false`.
+    BooleanLiteral,
     BinaryExpression(BinaryExpression),
     UnaryExpression(UnaryExpression),
     ParenthesizedExpression(ParenthesizedExpression),
@@ -203,6 +206,17 @@ impl BinaryOperator {
             _ => unreachable!("not a binary operator: {kind:?}"),
         }
     }
+
+    /// The token that spells the operator.
+    pub fn to_token(self) -> TokenKind {
+        match self {
+            BinaryOperator::Add => TokenKind::Plus,
+            BinaryOperator::Subtract => TokenKind::Minus,
+            BinaryOperator::Multiply => TokenKind::Star,
+            BinaryOperator::Divide => TokenKind::Slash,
+            BinaryOperator::Remainder => TokenKind::Percent,
+        }
+    }
 }
 
 /// A prefix operation on one operand.
@@ -233,6 +247,13 @@ impl UnaryOperator {
         match kind {
             TokenKind::Minus => UnaryOperator::Negate,
             _ => unreachable!("not a unary operator: {kind:?}"),
+        }
+    }
+
+    /// The token that spells the operator.
+    pub fn to_token(self) -> TokenKind {
+        match self {
+            UnaryOperator::Negate => TokenKind::Minus,
         }
     }
 }

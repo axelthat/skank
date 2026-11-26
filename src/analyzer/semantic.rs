@@ -101,6 +101,7 @@ pub enum Type {
     /// once instead of again at every use of the value.
     Error,
     Float64,
+    Bool,
 }
 
 impl Type {
@@ -110,6 +111,7 @@ impl Type {
             Type::Unresolved => "unresolved",
             Type::Error => "error",
             Type::Float64 => "Float64",
+            Type::Bool => "Bool",
         }
     }
 }

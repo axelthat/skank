@@ -35,8 +35,10 @@ impl TypeScript<'_, '_> {
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::Float64Type
+            | Node::BoolType
             | Node::IntegerLiteral
             | Node::FloatLiteral
+            | Node::BooleanLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -72,12 +74,14 @@ impl TypeScript<'_, '_> {
     fn emit_type(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             Node::Float64Type => self.output.push_str("number"),
+            Node::BoolType => self.output.push_str("boolean"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
             | Node::FloatLiteral
+            | Node::BooleanLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
@@ -91,6 +95,8 @@ impl TypeScript<'_, '_> {
                 self.output.push_str(self.tree.text(node));
             }
             Node::IdentifierReference => self.emit_name(node),
+            // spelled the same in every target
+            Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -100,7 +106,8 @@ impl TypeScript<'_, '_> {
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
-            | Node::Float64Type => unreachable!("not an expression: {node:?}"),
+            | Node::Float64Type
+            | Node::BoolType => unreachable!("not an expression: {node:?}"),
         }
     }
 

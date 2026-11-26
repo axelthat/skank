@@ -38,16 +38,22 @@ impl<'a, 'source> Checker<'a, 'source> {
             return;
         }
         if source_type != target_type {
-            let span = self.tree.span(node);
-            self.tree.diagnostics.push(Diagnostic {
-                message: format!(
-                    "Type `{}` is not assignable to type `{}`",
-                    source_type.name(),
-                    target_type.name()
-                ),
-                span,
-                help: None,
-            });
+            let message = format!(
+                "Type `{}` is not assignable to type `{}`",
+                source_type.name(),
+                target_type.name()
+            );
+            self.report(node, message);
         }
+    }
+
+    /// Reports an error spanning the node at `node`.
+    fn report(&mut self, node: NodeIndex, message: String) {
+        let span = self.tree.span(node);
+        self.tree.diagnostics.push(Diagnostic {
+            message,
+            span,
+            help: None,
+        });
     }
 }

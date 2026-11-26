@@ -11,8 +11,10 @@ impl Binder<'_, '_> {
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::Float64Type
+            | Node::BoolType
             | Node::IntegerLiteral
             | Node::FloatLiteral
+            | Node::BooleanLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),

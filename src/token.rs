@@ -44,31 +44,34 @@ pub enum TokenKind {
     // keywords
     Let = 4 | Mask::IS_KEYWORD,
     Mut = 5 | Mask::IS_KEYWORD,
+    True = 6 | Mask::IS_KEYWORD,
+    False = 7 | Mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 6 | Mask::IS_KEYWORD,
+    Float64 = 8 | Mask::IS_KEYWORD,
+    Bool = 9 | Mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 7 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Plus = 10 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
     /// `-`, which is also the prefix negation operator.
-    Minus = 8 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Minus = 11 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
     /// `*`.
-    Star = 9 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Star = 12 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
     /// `/`.
-    Slash = 10 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Slash = 13 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
     /// `%`.
-    Percent = 11 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Percent = 14 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
 
     // punctuation
-    Assign = 12,
-    Colon = 13,
-    Semicolon = 14,
-    LeftParen = 15,
-    RightParen = 16,
+    Assign = 15,
+    Colon = 16,
+    Semicolon = 17,
+    LeftParen = 18,
+    RightParen = 19,
 
     /// The end of the source text.
-    Eof = 17,
+    Eof = 20,
 }
 
 impl TokenKind {
@@ -87,8 +90,11 @@ impl TokenKind {
         match self {
             TokenKind::Let => Some("let"),
             TokenKind::Mut => Some("mut"),
+            TokenKind::True => Some("true"),
+            TokenKind::False => Some("false"),
 
             TokenKind::Float64 => Some("Float64"),
+            TokenKind::Bool => Some("Bool"),
 
             TokenKind::Plus => Some("+"),
             TokenKind::Minus => Some("-"),

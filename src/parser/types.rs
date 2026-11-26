@@ -7,6 +7,7 @@ impl Parser<'_> {
         let token = self.current_token;
         let node = match token.kind {
             TokenKind::Float64 => Node::Float64Type,
+            TokenKind::Bool => Node::BoolType,
             _ => {
                 self.report_expected("a type", None);
                 return None;
