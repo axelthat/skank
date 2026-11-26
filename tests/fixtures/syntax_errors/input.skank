@@ -1,7 +1,6 @@
 let b;
 let c: = 1;
 let let = 1;
-let e = f;
 g = 1;
 let h: Foo = 1;
 let a = 1

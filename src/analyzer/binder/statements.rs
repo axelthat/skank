@@ -9,6 +9,7 @@ impl Binder<'_, '_> {
             }
             Node::Program(_)
             | Node::BindingIdentifier
+            | Node::IdentifierReference
             | Node::Float64Type
             | Node::IntegerLiteral
             | Node::FloatLiteral

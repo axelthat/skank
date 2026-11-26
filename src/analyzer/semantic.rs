@@ -8,7 +8,8 @@ pub struct Semantic {
     symbols: Vec<Symbol>,
     /// Indexed by [`SymbolId`]. Filled by the checker.
     symbol_types: Vec<Type>,
-    /// Indexed by [`NodeIndex`]. [`SymbolId::NULL`] for nodes that declare nothing.
+    /// Indexed by [`NodeIndex`]. The symbol a binding declares or an identifier reference
+    /// refers to, [`SymbolId::NULL`] for every other node and for an unresolved reference.
     node_symbols: Vec<SymbolId>,
 }
 
@@ -31,7 +32,8 @@ impl Semantic {
         self.symbol_types[id.0 as usize]
     }
 
-    /// The symbol declared by `node`, or [`SymbolId::NULL`] when it declares nothing.
+    /// The symbol declared by a binding or referred to by an identifier reference at `node`,
+    /// or [`SymbolId::NULL`] when there is none.
     pub fn node_symbol(&self, node: NodeIndex) -> SymbolId {
         self.node_symbols[node.as_u32() as usize]
     }
@@ -49,6 +51,12 @@ impl Semantic {
         self.symbol_types.push(Type::Unresolved);
         self.node_symbols[binding.as_u32() as usize] = SymbolId(id);
         SymbolId(id)
+    }
+
+    /// Records that the identifier reference at `reference` refers to `symbol`.
+    pub(crate) fn set_node_symbol(&mut self, reference: NodeIndex, symbol: SymbolId) {
+        debug_assert!(self.node_symbols[reference.as_u32() as usize].is_null());
+        self.node_symbols[reference.as_u32() as usize] = symbol;
     }
 
     pub(crate) fn set_symbol_type(&mut self, id: SymbolId, symbol_type: Type) {
@@ -88,6 +96,10 @@ pub struct Symbol {
 pub enum Type {
     /// A symbol whose type the checker has not computed yet.
     Unresolved,
+    /// The type of a value that an earlier error made meaningless, such as a reference to an
+    /// undeclared name. It is assignable to and from every type, so one mistake is reported
+    /// once instead of again at every use of the value.
+    Error,
     Float64,
 }
 
@@ -96,6 +108,7 @@ impl Type {
     pub const fn name(self) -> &'static str {
         match self {
             Type::Unresolved => "unresolved",
+            Type::Error => "error",
             Type::Float64 => "Float64",
         }
     }

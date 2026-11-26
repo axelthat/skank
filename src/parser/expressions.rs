@@ -51,13 +51,14 @@ impl Parser<'_> {
         Some(self.tree.add_node(Node::BinaryExpression(expression), span))
     }
 
-    /// Parses an expression that does not start with an operand: a literal, a prefix
+    /// Parses an expression that does not start with an operand: a literal, a name, a prefix
     /// operation, or a parenthesized expression.
     fn parse_prefix(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
             TokenKind::IntegerLiteral => Node::IntegerLiteral,
             TokenKind::FloatLiteral => Node::FloatLiteral,
+            TokenKind::Identifier => Node::IdentifierReference,
             TokenKind::Minus => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             _ => {

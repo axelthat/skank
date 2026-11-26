@@ -28,11 +28,15 @@ impl<'a, 'source> Checker<'a, 'source> {
     }
 
     /// Reports when a value of `source_type`, produced by `node`, cannot be used where
-    /// `target_type` is required.
+    /// `target_type` is required. An error type fits everywhere, because its cause has been
+    /// reported already.
     fn check_assignable(&mut self, source_type: Type, target_type: Type, node: NodeIndex) {
         debug_assert_ne!(source_type, Type::Unresolved);
         debug_assert_ne!(target_type, Type::Unresolved);
 
+        if source_type == Type::Error || target_type == Type::Error {
+            return;
+        }
         if source_type != target_type {
             let span = self.tree.span(node);
             self.tree.diagnostics.push(Diagnostic {

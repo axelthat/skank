@@ -1,0 +1,23 @@
+// plain references
+let a = 1;
+let b = a;
+let mut c = a + b * 2;
+let d: Float64 = -c % a;
+
+// a chain, each step reading the one before
+let e = (d - c) / 4;
+let mut f: Float64 = e * e - -e;
+let g = (a + (b + (c + (d + (e + f))))) % 7;
+
+// names that only differ in case
+let value = 2;
+let Value = value * 3;
+let VALUE = Value - value;
+
+// names that a target reserves, read back
+let self = 1.5;
+let fun = self * 2;
+let this = fun - self;
+let _ = this % fun;
+let typeof = -_ + self;
+let Any = typeof * this / fun;

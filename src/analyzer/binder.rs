@@ -1,3 +1,4 @@
+mod expressions;
 mod statements;
 mod variables;
 
@@ -6,8 +7,9 @@ use std::collections::HashMap;
 use super::semantic::{Semantic, Symbol, SymbolId};
 use crate::ast::{Diagnostic, Node, NodeIndex, Tree};
 
-/// The first analysis pass. Creates a symbol for every declaration and reports names that
-/// are declared twice. It knows nothing about types.
+/// The first analysis pass. Creates a symbol for every declaration, resolves every name an
+/// expression reads to its symbol, and reports names that are declared twice or never. It
+/// knows nothing about types.
 pub(super) struct Binder<'a, 'source> {
     tree: &'a mut Tree<'source>,
     semantic: Semantic,

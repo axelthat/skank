@@ -29,6 +29,7 @@ impl Swift<'_, '_> {
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
             Node::Program(_)
             | Node::BindingIdentifier
+            | Node::IdentifierReference
             | Node::Float64Type
             | Node::IntegerLiteral
             | Node::FloatLiteral
@@ -69,6 +70,7 @@ impl Swift<'_, '_> {
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
+            | Node::IdentifierReference
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BinaryExpression(_)
@@ -86,6 +88,7 @@ impl Swift<'_, '_> {
                 self.output.push_str(".0");
             }
             Node::FloatLiteral => self.output.push_str(self.tree.text(node)),
+            Node::IdentifierReference => self.emit_name(node),
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand

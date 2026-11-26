@@ -10,6 +10,7 @@ impl Checker<'_, '_> {
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
+            | Node::IdentifierReference
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BinaryExpression(_)

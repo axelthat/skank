@@ -8,6 +8,11 @@ impl Binder<'_, '_> {
         node: NodeIndex,
         declaration: VariableDeclaration,
     ) {
+        // The initializer is bound before the name is declared, so it can only read names
+        // declared earlier. This rejects both `let a = a;` and reading a name before its
+        // declaration, which Swift and Kotlin reject too and TypeScript throws on at runtime.
+        self.bind_expression(declaration.init);
+
         let symbol = Symbol {
             declaration: node,
             mutable: declaration.mutable,

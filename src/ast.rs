@@ -120,6 +120,8 @@ pub enum Node {
     Program(Program),
     VariableDeclaration(VariableDeclaration),
     BindingIdentifier,
+    /// A name read as a value, such as `a` in `let b = a + 1;`.
+    IdentifierReference,
     Float64Type,
     IntegerLiteral,
     FloatLiteral,

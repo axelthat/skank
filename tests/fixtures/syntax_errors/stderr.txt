@@ -18,26 +18,20 @@ error: `let` is a reserved keyword and cannot be used as a name
   |     ^^^
   = help: Choose a different name
 
-error: Expected an expression, but found `f`
- --> input.skank:4:9
-  |
-4 | let e = f;
-  |         ^
-
 error: Expected a statement, but found `g`
- --> input.skank:5:1
+ --> input.skank:4:1
   |
-5 | g = 1;
+4 | g = 1;
   | ^
 
 error: Expected a type, but found `Foo`
- --> input.skank:6:8
+ --> input.skank:5:8
   |
-6 | let h: Foo = 1;
+5 | let h: Foo = 1;
   |        ^^^
 
 error: Expected `;`, but found end of file
- --> input.skank:7:10
+ --> input.skank:6:10
   |
-7 | let a = 1
+6 | let a = 1
   |          ^
