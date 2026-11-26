@@ -31,7 +31,8 @@ pub enum LexicalErrorKind {
     ReservedWord,
     /// A string literal with no closing quote before the end of its line or of the file.
     UnterminatedString,
-    /// A backslash in a string literal that starts no escape sequence, such as `\q`.
+    /// A backslash in a string literal that starts neither an escape sequence nor an
+    /// interpolation, such as `\q`.
     InvalidEscape,
     /// A `\u` escape not followed by 1 to 8 hexadecimal digits in braces, such as `\u41`.
     MalformedUnicodeEscape,
@@ -88,7 +89,7 @@ impl LexicalErrorKind {
             }
             LexicalErrorKind::UnterminatedString => "Add a closing `\"` before the end of the line",
             LexicalErrorKind::InvalidEscape => {
-                "Use `\\n`, `\\r`, `\\t`, `\\\"`, `\\\\` or `\\u{...}`"
+                "Use `\\n`, `\\r`, `\\t`, `\\\"`, `\\\\`, `\\u{...}` or `\\(...)`"
             }
             LexicalErrorKind::MalformedUnicodeEscape => {
                 "Write 1 to 8 hexadecimal digits between braces, such as `\\u{1F600}`"
@@ -233,15 +234,49 @@ impl<'source> Lexer<'source> {
         Ok(self.token(kind, start))
     }
 
-    /// Scans a string literal up to its closing quote. Escapes are validated but not decoded,
-    /// so the token is only a span.
-    ///
-    /// After a malformed escape or character the scan goes on to the closing quote, so the rest
-    /// of the literal is not lexed as code, and the first such error is returned with its own
-    /// span. A missing closing quote outranks it, because it is the actual cause then.
+    /// Scans a string literal from its opening quote: a [`TokenKind::StringLiteral`] up to the
+    /// closing quote, or a [`TokenKind::StringHead`] up to the first `\(`.
     fn scan_string(&mut self) -> Result<Token, LexicalError> {
         let start = self.cursor;
         self.cursor += 1;
+        self.scan_string_part(start, TokenKind::StringLiteral, TokenKind::StringHead)
+    }
+
+    /// Scans the part of a string literal that follows an interpolation, from the `)` that
+    /// closes it: a [`TokenKind::StringTail`] up to the closing quote, or a
+    /// [`TokenKind::StringMiddle`] up to the next `\(`.
+    ///
+    /// The lexer cannot tell this `)` from one that closes a parenthesized expression, so the
+    /// parser calls this when the interpolated expression ends, as yuku does for template
+    /// literals. The `)` was already scanned as a [`TokenKind::RightParen`], so the cursor is
+    /// moved back to it.
+    pub fn rescan_string_continuation(
+        &mut self,
+        right_paren_start: u32,
+    ) -> Result<Token, LexicalError> {
+        debug_assert_eq!(self.source[right_paren_start as usize], b')');
+        self.cursor = right_paren_start + 1;
+        self.scan_string_part(
+            right_paren_start,
+            TokenKind::StringTail,
+            TokenKind::StringMiddle,
+        )
+    }
+
+    /// Scans string text from the cursor, for a token that starts at `start`. The token is of
+    /// kind `closed` when the text ends at the closing quote, and of kind `interpolated` when it
+    /// ends at a `\(`. Escapes are validated but not decoded, so the token is only a span.
+    ///
+    /// After a malformed escape or character the scan goes on to the closing quote, so the rest
+    /// of the literal is not lexed as code, and the first such error is returned with its own
+    /// span. A `\(` no longer ends the text then, because the literal is abandoned anyway. A
+    /// missing closing quote outranks the error, because it is the actual cause then.
+    fn scan_string_part(
+        &mut self,
+        start: u32,
+        closed: TokenKind,
+        interpolated: TokenKind,
+    ) -> Result<Token, LexicalError> {
         let mut first_error: Option<LexicalError> = None;
 
         loop {
@@ -257,8 +292,12 @@ impl<'source> Lexer<'source> {
                     self.cursor += 1;
                     return match first_error {
                         Some(error) => Err(error),
-                        None => Ok(self.token(TokenKind::StringLiteral, start)),
+                        None => Ok(self.token(closed, start)),
                     };
+                }
+                b'\\' if self.peek(1) == b'(' && first_error.is_none() => {
+                    self.cursor += 2;
+                    return Ok(self.token(interpolated, start));
                 }
                 b'\n' | b'\r' => break,
                 b'\\' => {
@@ -286,7 +325,8 @@ impl<'source> Lexer<'source> {
         let start = self.cursor;
         self.cursor += 1;
         match self.source.get(self.cursor as usize) {
-            Some(b'n' | b'r' | b't' | b'"' | b'\\') => {
+            // `(` only reaches here after an earlier error, see scan_string_part
+            Some(b'n' | b'r' | b't' | b'"' | b'\\' | b'(') => {
                 self.cursor += 1;
                 Ok(())
             }

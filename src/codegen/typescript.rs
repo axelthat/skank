@@ -1,7 +1,7 @@
 use crate::analyzer::{Semantic, Type};
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
-    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    StringInterpolation, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 use crate::keyword::RESERVED_WORD;
 
@@ -45,6 +45,8 @@ impl TypeScript<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -107,6 +109,9 @@ impl TypeScript<'_, '_> {
             // TypeScript has every skank escape, with the same meaning, so a literal is copied
             // as written.
             Node::StringLiteral => self.output.push_str(self.tree.text(node)),
+            Node::StringInterpolation(interpolation) => {
+                self.emit_string_interpolation(interpolation)
+            }
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -119,7 +124,8 @@ impl TypeScript<'_, '_> {
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
-            | Node::StringType => unreachable!("not an expression: {node:?}"),
+            | Node::StringType
+            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -163,6 +169,52 @@ impl TypeScript<'_, '_> {
         self.emit_operand(expression.right);
     }
 
+    /// Emits a string with interpolations as a template literal. TypeScript converts a number
+    /// to text as skank defines it, which is ECMAScript's conversion, so every expression is
+    /// interpolated as it is, without the runtime.
+    fn emit_string_interpolation(&mut self, interpolation: StringInterpolation) {
+        let tree = self.tree;
+        self.output.push('`');
+        for (position, &part) in tree.children(interpolation.parts).iter().enumerate() {
+            // segments are at the even positions, see StringInterpolation::parts
+            if position % 2 == 0 {
+                self.emit_template_text(tree.text(part));
+                continue;
+            }
+            self.output.push_str("${");
+            self.emit_expression(part);
+            self.output.push('}');
+        }
+        self.output.push('`');
+    }
+
+    /// Emits the text of a segment, which the lexer has validated, inside a template literal.
+    /// A template has every skank escape, but ends at a backtick and reads `${` as the start of
+    /// a substitution, so both are escaped.
+    fn emit_template_text(&mut self, text: &str) {
+        let bytes = text.as_bytes();
+        // Text is copied in runs, which only ever end before an ASCII byte, so every run is
+        // whole UTF-8 characters.
+        let mut run_start = 0;
+        let mut index = 0;
+        while index < bytes.len() {
+            match bytes[index] {
+                byte @ (b'`' | b'$') => {
+                    self.output.push_str(&text[run_start..index]);
+                    self.output.push('\\');
+                    self.output.push(byte as char);
+                    index += 1;
+                    run_start = index;
+                }
+                // Every escape starts with two bytes that are copied as they are. Skipping both
+                // keeps the second backslash of `\\` from escaping what follows it.
+                b'\\' => index += 2,
+                _ => index += 1,
+            }
+        }
+        self.output.push_str(&text[run_start..]);
+    }
+
     /// The plain type of the expression at `node` when TypeScript may give it a literal type
     /// instead, such as `1` or `true`:
     ///
@@ -183,8 +235,7 @@ impl TypeScript<'_, '_> {
             Node::BooleanLiteral => Some("boolean"),
             Node::StringLiteral => Some("string"),
             Node::IdentifierReference => {
-                let symbol = self.semantic.node_symbol(node);
-                (self.semantic.symbol_type(symbol) == Type::Bool).then_some("boolean")
+                (self.semantic.node_type(node) == Type::Bool).then_some("boolean")
             }
             // A negated number literal is emitted as `-1`, which has the literal type `-1`.
             // A doubly negated one is emitted as `-(-1)`, which is a plain number.

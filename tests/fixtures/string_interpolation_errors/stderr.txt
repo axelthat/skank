@@ -1,0 +1,63 @@
+error: Expected an expression, but found `)`
+ --> input.skank:4:16
+  |
+4 | let empty = "\()";
+  |                ^
+
+error: Expected `)`, but found `count`
+ --> input.skank:5:30
+  |
+5 | let missing_paren = "\(count count)";
+  |                              ^^^^^
+  = help: Close the interpolation with `)`
+
+error: Unterminated string literal
+ --> input.skank:6:30
+  |
+6 | let unterminated = "a \(count) b;
+  |                              ^^^^
+  = help: Add a closing `"` before the end of the line
+
+error: Invalid escape sequence in string literal
+ --> input.skank:7:34
+  |
+7 | let bad_escape_after = "\(count) \q";
+  |                                  ^^
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
+
+error: Invalid escape sequence in string literal
+ --> input.skank:8:26
+  |
+8 | let bad_escape_before = "\q \(count)";
+  |                          ^^
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
+
+error: Cannot find `missing` in this scope
+  --> input.skank:10:21
+   |
+10 | let unresolved = "\(missing)";
+   |                     ^^^^^^^
+
+error: Operator `+` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:9:20
+  |
+9 | let operation = "\(count + flag)";
+  |                    ^^^^^^^^^^^^
+
+error: Type `String` is not assignable to type `Float64`
+  --> input.skank:11:25
+   |
+11 | let assigned: Float64 = "\(count)";
+   |                         ^^^^^^^^^^
+
+error: Operator `+` cannot be applied to types `String` and `Float64`
+  --> input.skank:12:13
+   |
+12 | let added = "\(count)" + 1;
+   |             ^^^^^^^^^^^^^^
+
+error: Operator `<` cannot be applied to types `String` and `String`
+  --> input.skank:13:15
+   |
+13 | let ordered = "\(count)" < "4";
+   |               ^^^^^^^^^^^^^^^^

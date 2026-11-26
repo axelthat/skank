@@ -1,17 +1,22 @@
 use super::Checker;
 use crate::analyzer::semantic::Type;
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, UnaryExpression, UnaryOperator,
+    BinaryExpression, BinaryOperator, Node, NodeIndex, StringInterpolation, UnaryExpression,
+    UnaryOperator,
 };
 
 impl Checker<'_, '_> {
-    /// The type of the expression at `node`.
+    /// The type of the expression at `node`, which is also recorded for codegen, see
+    /// [`Semantic::node_type`](crate::analyzer::Semantic::node_type).
     pub(super) fn check_expression(&mut self, node: NodeIndex) -> Type {
-        match *self.tree.node(node) {
+        let expression_type = match *self.tree.node(node) {
             // every number is a Float64, with or without a fractional part
             Node::IntegerLiteral | Node::FloatLiteral => Type::Float64,
             Node::BooleanLiteral => Type::Bool,
             Node::StringLiteral => Type::String,
+            Node::StringInterpolation(interpolation) => {
+                self.check_string_interpolation(interpolation)
+            }
             Node::IdentifierReference => self.check_identifier_reference(node),
             Node::BinaryExpression(expression) => self.check_binary_expression(node, expression),
             Node::UnaryExpression(expression) => self.check_unary_expression(node, expression),
@@ -24,8 +29,23 @@ impl Checker<'_, '_> {
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
-            | Node::StringType => unreachable!("not an expression: {node:?}"),
+            | Node::StringType
+            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+        };
+        self.semantic.set_node_type(node, expression_type);
+        expression_type
+    }
+
+    /// Checks every interpolated expression. A value of any type can be converted to text, so
+    /// an interpolation is always a String, even when an expression in it has an error.
+    fn check_string_interpolation(&mut self, interpolation: StringInterpolation) -> Type {
+        // Expressions are at the odd positions, between segments. Children are read by
+        // position because reporting mutates the tree.
+        for position in (1..interpolation.parts.len).step_by(2) {
+            let expression = self.tree.children(interpolation.parts)[position as usize];
+            self.check_expression(expression);
         }
+        Type::String
     }
 
     /// The type of the symbol the reference at `node` refers to. The binder has reported an

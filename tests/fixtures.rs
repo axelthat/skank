@@ -6,6 +6,10 @@
 //! `targets.stderr.txt`, one section per target. A target's stderr section holds the build
 //! output followed by the program's own stderr.
 //!
+//! Before any fixture runs, the Swift and Kotlin runtime libraries in `runtime/` are compiled
+//! with the same toolchains, and every target program is linked against them. The TypeScript
+//! runtime is never needed, because TypeScript programs call nothing from it.
+//!
 //! Fixtures run in parallel, and so do the three targets of each fixture. Pass a word after `--`
 //! to run only the fixtures whose name contains it:
 //!
@@ -13,6 +17,7 @@
 //! cargo test --test fixtures -- redeclaration
 //! ```
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -41,6 +46,13 @@ fn main() -> ExitCode {
         .collect();
     fixtures.sort();
 
+    let runtime = Path::new(env!("CARGO_TARGET_TMPDIR")).join("runtime");
+    if let Err(message) = build_runtime(&runtime) {
+        println!("{message}");
+        return ExitCode::FAILURE;
+    }
+    let runtime = runtime.as_path();
+
     let next = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
     let workers = thread::available_parallelism()
@@ -54,7 +66,7 @@ fn main() -> ExitCode {
                     let Some(fixture) = fixtures.get(index) else {
                         return;
                     };
-                    let failures = run_fixture(fixture);
+                    let failures = run_fixture(fixture, runtime);
                     results
                         .lock()
                         .unwrap()
@@ -96,8 +108,79 @@ fn fixture_name(path: &Path) -> String {
     path.file_name().unwrap().to_string_lossy().into_owned()
 }
 
+/// Compiles the Swift runtime into a static library with its module, and the Kotlin runtime into
+/// a jar, both in `directory`. Each is built from its sources with the toolchain that builds
+/// the fixtures, so the output layout is the same on every platform.
+fn build_runtime(directory: &Path) -> Result<(), String> {
+    let _ = fs::remove_dir_all(directory);
+    fs::create_dir_all(directory).expect("runtime build directory can be created");
+    let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime");
+
+    let swift_sources = sources.join("swift/Sources/skank");
+    let mut swift_files: Vec<PathBuf> = fs::read_dir(&swift_sources)
+        .expect("the Swift runtime sources exist")
+        .map(|entry| entry.expect("runtime entry is readable").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "swift")
+        })
+        .collect();
+    swift_files.sort();
+    let mut swift: Vec<OsString> = [
+        "swiftc",
+        "-swift-version",
+        "6",
+        "-parse-as-library",
+        "-module-name",
+        "skank",
+        "-emit-module",
+        "-emit-module-path",
+        "skank.swiftmodule",
+        "-emit-library",
+        "-static",
+        "-o",
+        "libskank.a",
+    ]
+    .map(OsString::from)
+    .to_vec();
+    swift.extend(swift_files.into_iter().map(PathBuf::into_os_string));
+
+    let kotlin: Vec<OsString> = vec![
+        "kotlinc".into(),
+        sources.join("kotlin/src/main/kotlin").into_os_string(),
+        "-d".into(),
+        "skank.jar".into(),
+    ];
+
+    let results = thread::scope(|scope| {
+        [swift, kotlin]
+            .map(|command| scope.spawn(move || build(&command, directory)))
+            .map(|handle| handle.join().unwrap())
+    });
+    results.into_iter().collect()
+}
+
+/// Runs a runtime build command in `directory`, and describes its output when it fails.
+fn build(command: &[OsString], directory: &Path) -> Result<(), String> {
+    let output = Command::new(&command[0])
+        .args(&command[1..])
+        .current_dir(directory)
+        .output()
+        .map_err(|error| format!("error: cannot run {:?}: {error}", command[0]))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(format!(
+        "error: building the runtime with {:?} failed with {}\n{}{}",
+        command[0],
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    ))
+}
+
 /// Runs one fixture and returns a description of every expectation it failed.
-fn run_fixture(fixture: &Path) -> Vec<String> {
+fn run_fixture(fixture: &Path, runtime: &Path) -> Vec<String> {
     let mut failures = Vec::new();
     let work = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("fixtures")
@@ -126,7 +209,8 @@ fn run_fixture(fixture: &Path) -> Vec<String> {
 
     let work = work.as_path();
     let outputs: Vec<(String, String)> = thread::scope(|scope| {
-        let handles = Target::ALL.map(|target| scope.spawn(move || run_target(target, work)));
+        let handles =
+            Target::ALL.map(|target| scope.spawn(move || run_target(target, work, runtime)));
         handles
             .into_iter()
             .map(|handle| handle.join().unwrap())
@@ -139,29 +223,49 @@ fn run_fixture(fixture: &Path) -> Vec<String> {
     failures
 }
 
-/// Builds and runs the program for `target` in `directory`, and returns its stdout and stderr.
-/// The stderr starts with whatever the build printed, because a clean build prints nothing.
-fn run_target(target: Target, directory: &Path) -> (String, String) {
-    let (build, run): (&[&str], &[&str]) = match target {
+/// Builds and runs the program for `target` in `directory`, linked against the runtime built in
+/// `runtime`, and returns its stdout and stderr. The stderr starts with whatever the build
+/// printed, because a clean build prints nothing.
+fn run_target(target: Target, directory: &Path, runtime: &Path) -> (String, String) {
+    let words = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
+    let (mut build, mut run) = match target {
         Target::Swift => (
-            &["swiftc", "-swift-version", "6", "main.swift", "-o", "main"],
-            &["./main"],
+            words(&["swiftc", "-swift-version", "6", "main.swift", "-o", "main"]),
+            words(&["./main"]),
         ),
         Target::Kotlin => (
-            &["kotlinc", "Main.kt", "-include-runtime", "-d", "main.jar"],
-            &["java", "-jar", "main.jar"],
+            words(&["kotlinc", "Main.kt", "-include-runtime", "-d", "main.jar"]),
+            words(&["java", "-cp"]),
         ),
         Target::TypeScript => (
-            &[
+            words(&[
                 "tsc", "--strict", "--target", "es2022", "--module", "es2022", "--outDir", "js",
                 "main.ts",
-            ],
-            &["node", "js/main.js"],
+            ]),
+            words(&["node", "js/main.js"]),
         ),
     };
+    match target {
+        Target::Swift => {
+            build.extend(
+                words(&["-I", "-L"])
+                    .into_iter()
+                    .flat_map(|flag| [flag, runtime.as_os_str().to_owned()]),
+            );
+            build.push("-lskank".into());
+        }
+        Target::Kotlin => {
+            let runtime_jar = runtime.join("skank.jar");
+            build.extend(["-cp".into(), runtime_jar.clone().into_os_string()]);
+            let class_path = std::env::join_paths([PathBuf::from("main.jar"), runtime_jar])
+                .expect("the class path joins");
+            run.extend([class_path, "MainKt".into()]);
+        }
+        Target::TypeScript => {}
+    }
 
     let mut stderr = String::new();
-    let built = match execute(build, directory) {
+    let built = match execute(&build, directory) {
         Ok(output) => output,
         Err(message) => return (String::new(), message),
     };
@@ -171,30 +275,38 @@ fn run_target(target: Target, directory: &Path) -> (String, String) {
     if !built.status.success() {
         stderr.push_str(&format!(
             "error: `{}` exited with {}\n",
-            build[0], built.status
+            build[0].to_string_lossy(),
+            built.status
         ));
         return (String::new(), stderr);
     }
 
-    let ran = match execute(run, directory) {
+    let ran = match execute(&run, directory) {
         Ok(output) => output,
         Err(message) => return (String::new(), stderr + &message),
     };
     stderr.push_str(&String::from_utf8_lossy(&ran.stderr));
     if !ran.status.success() {
-        stderr.push_str(&format!("error: `{}` exited with {}\n", run[0], ran.status));
+        stderr.push_str(&format!(
+            "error: `{}` exited with {}\n",
+            run[0].to_string_lossy(),
+            ran.status
+        ));
     }
     (String::from_utf8_lossy(&ran.stdout).into_owned(), stderr)
 }
 
 /// Runs `command` in `directory`, or describes why it could not start, such as a toolchain
 /// that is not installed.
-fn execute(command: &[&str], directory: &Path) -> Result<std::process::Output, String> {
-    Command::new(command[0])
+fn execute(command: &[OsString], directory: &Path) -> Result<std::process::Output, String> {
+    Command::new(&command[0])
         .args(&command[1..])
         .current_dir(directory)
         .output()
-        .map_err(|error| format!("error: cannot run `{}`: {error}\n", command[0]))
+        .map_err(|error| {
+            let program = command[0].to_string_lossy();
+            format!("error: cannot run `{program}`: {error}\n")
+        })
 }
 
 /// Joins one text per target under `=== <target> ===` headers, in fixture order.

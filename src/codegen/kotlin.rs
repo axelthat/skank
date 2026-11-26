@@ -1,19 +1,21 @@
 use std::fmt::Write;
 
+use crate::analyzer::{Semantic, Type};
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
-    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    StringInterpolation, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
 /// Generates a Kotlin program whose statements all run inside `main`. Kotlin allows only
 /// declarations at the top level of a file, so a top-level statement such as an assignment
 /// has nowhere else to go, and the JVM cannot run a file without `main` anyway.
-pub(super) fn generate(tree: &Tree<'_>) -> String {
+pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
     };
     let mut generator = Kotlin {
         tree,
+        semantic,
         output: String::with_capacity(tree.source().len()),
     };
     let body = tree.children(program.body);
@@ -34,6 +36,7 @@ const INDENT: &str = "    ";
 
 struct Kotlin<'a, 'source> {
     tree: &'a Tree<'source>,
+    semantic: &'a Semantic,
     output: String,
 }
 
@@ -52,6 +55,8 @@ impl Kotlin<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -111,6 +116,8 @@ impl Kotlin<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
@@ -130,6 +137,9 @@ impl Kotlin<'_, '_> {
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
             Node::StringLiteral => self.emit_string_literal(node),
+            Node::StringInterpolation(interpolation) => {
+                self.emit_string_interpolation(interpolation)
+            }
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -142,14 +152,50 @@ impl Kotlin<'_, '_> {
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
-            | Node::StringType => unreachable!("not an expression: {node:?}"),
+            | Node::StringType
+            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
         }
     }
 
-    /// Emits the string literal at `node`, which the lexer has validated. Kotlin has the skank
-    /// escapes but `\u{...}`, and reads `$` as the start of a string template.
+    /// Emits a string literal, which Kotlin writes the same way, apart from its text, see
+    /// [`Kotlin::emit_string_text`].
     fn emit_string_literal(&mut self, node: NodeIndex) {
         let text = self.tree.text(node);
+        self.output.push('"');
+        self.emit_string_text(&text[1..text.len() - 1]);
+        self.output.push('"');
+    }
+
+    /// Emits a string with interpolations as a Kotlin string template. Kotlin converts a Double
+    /// to text differently from skank, such as `3.0` for `3`, so a Float64 is converted by the
+    /// runtime's `formatNumber`, named in full so that it needs no import. Bool and String are
+    /// converted the same way in every target.
+    fn emit_string_interpolation(&mut self, interpolation: StringInterpolation) {
+        let tree = self.tree;
+        self.output.push('"');
+        for (position, &part) in tree.children(interpolation.parts).iter().enumerate() {
+            // segments are at the even positions, see StringInterpolation::parts
+            if position % 2 == 0 {
+                self.emit_string_text(tree.text(part));
+                continue;
+            }
+            self.output.push_str("${");
+            if self.semantic.node_type(part) == Type::Float64 {
+                self.output.push_str("skank.formatNumber(");
+                self.emit_expression(part);
+                self.output.push(')');
+            } else {
+                self.emit_expression(part);
+            }
+            self.output.push('}');
+        }
+        self.output.push('"');
+    }
+
+    /// Emits the text of a string literal or segment, without quotes, which the lexer has
+    /// validated. Kotlin has the skank escapes but `\u{...}`, and reads `$` as the start of a
+    /// string template.
+    fn emit_string_text(&mut self, text: &str) {
         let bytes = text.as_bytes();
         // Text is copied in runs, which only ever end before an ASCII byte, so every run is
         // whole UTF-8 characters.

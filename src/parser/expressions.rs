@@ -77,6 +77,7 @@ impl Parser<'_> {
             TokenKind::Identifier => Node::IdentifierReference,
             TokenKind::Minus | TokenKind::LogicalNot => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
+            TokenKind::StringHead => return self.parse_string_interpolation(),
             _ => {
                 self.report_expected("an expression", None);
                 return None;

@@ -43,7 +43,7 @@ pub fn generate(tree: &Tree<'_>, semantic: &Semantic, target: Target) -> String 
 
     match target {
         Target::Swift => swift::generate(tree, semantic),
-        Target::Kotlin => kotlin::generate(tree),
+        Target::Kotlin => kotlin::generate(tree, semantic),
         Target::TypeScript => typescript::generate(tree, semantic),
     }
 }

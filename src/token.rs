@@ -54,74 +54,83 @@ pub enum TokenKind {
     /// Text between double quotes, such as `"a\n"`. Its span covers the quotes, and its escapes
     /// are validated by the lexer but not decoded.
     StringLiteral = 3,
+    /// The start of a string literal with interpolations, from the opening quote through the
+    /// first `\(`, such as `"a \(` in `"a \(b) c"`.
+    StringHead = 4,
+    /// The text between two interpolations, from the `)` closing one through the `\(` opening
+    /// the next, such as `) b \(` in `"a \(x) b \(y) c"`.
+    StringMiddle = 5,
+    /// The end of a string literal with interpolations, from the `)` closing the last one
+    /// through the closing quote, such as `) c"` in `"a \(b) c"`.
+    StringTail = 6,
 
     // identifiers
     /// A name such as `a`.
-    Identifier = 4,
+    Identifier = 7,
 
     // keywords
-    Let = 5 | Mask::IS_KEYWORD,
-    Mut = 6 | Mask::IS_KEYWORD,
-    True = 7 | Mask::IS_KEYWORD,
-    False = 8 | Mask::IS_KEYWORD,
+    Let = 8 | Mask::IS_KEYWORD,
+    Mut = 9 | Mask::IS_KEYWORD,
+    True = 10 | Mask::IS_KEYWORD,
+    False = 11 | Mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 9 | Mask::IS_KEYWORD,
-    Bool = 10 | Mask::IS_KEYWORD,
-    String = 11 | Mask::IS_KEYWORD,
+    Float64 = 12 | Mask::IS_KEYWORD,
+    Bool = 13 | Mask::IS_KEYWORD,
+    String = 14 | Mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 12 | Mask::precedence(Precedence::ADDITIVE),
+    Plus = 15 | Mask::precedence(Precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 13 | Mask::precedence(Precedence::ADDITIVE),
+    Minus = 16 | Mask::precedence(Precedence::ADDITIVE),
     /// `*`.
-    Star = 14 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Star = 17 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 15 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Slash = 18 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 16 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Percent = 19 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 17 | Mask::precedence(Precedence::COMPARISON),
+    Equal = 20 | Mask::precedence(Precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 18 | Mask::precedence(Precedence::COMPARISON),
+    NotEqual = 21 | Mask::precedence(Precedence::COMPARISON),
     /// `<`.
-    LessThan = 19 | Mask::precedence(Precedence::COMPARISON),
+    LessThan = 22 | Mask::precedence(Precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 20 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThan = 23 | Mask::precedence(Precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 21 | Mask::precedence(Precedence::COMPARISON),
+    LessThanEqual = 24 | Mask::precedence(Precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 22 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThanEqual = 25 | Mask::precedence(Precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 23 | Mask::precedence(Precedence::LOGICAL_AND),
+    LogicalAnd = 26 | Mask::precedence(Precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 24 | Mask::precedence(Precedence::LOGICAL_OR),
+    LogicalOr = 27 | Mask::precedence(Precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 25,
+    LogicalNot = 28,
 
     // assignment operators
     /// `=`.
-    Assign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
+    Assign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `+=`.
-    PlusAssign = 27 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PlusAssign = 30 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `-=`.
-    MinusAssign = 28 | Mask::IS_ASSIGNMENT_OPERATOR,
+    MinusAssign = 31 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `*=`.
-    StarAssign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
+    StarAssign = 32 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `/=`.
-    SlashAssign = 30 | Mask::IS_ASSIGNMENT_OPERATOR,
+    SlashAssign = 33 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `%=`.
-    PercentAssign = 31 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PercentAssign = 34 | Mask::IS_ASSIGNMENT_OPERATOR,
 
     // punctuation
-    Colon = 32,
-    Semicolon = 33,
-    LeftParen = 34,
-    RightParen = 35,
+    Colon = 35,
+    Semicolon = 36,
+    LeftParen = 37,
+    RightParen = 38,
 
     /// The end of the source text.
-    Eof = 36,
+    Eof = 39,
 }
 
 impl TokenKind {
@@ -181,6 +190,9 @@ impl TokenKind {
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral
             | TokenKind::StringLiteral
+            | TokenKind::StringHead
+            | TokenKind::StringMiddle
+            | TokenKind::StringTail
             | TokenKind::Identifier
             | TokenKind::Eof => None,
         }

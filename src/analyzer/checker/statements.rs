@@ -18,6 +18,8 @@ impl Checker<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),

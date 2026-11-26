@@ -1,6 +1,6 @@
 use super::Parser;
-use crate::ast::{Node, NodeIndex};
-use crate::token::TokenKind;
+use crate::ast::{Node, NodeIndex, StringInterpolation};
+use crate::token::{Span, Token, TokenKind};
 
 impl Parser<'_> {
     pub(super) fn parse_binding_identifier(&mut self) -> Option<NodeIndex> {
@@ -20,5 +20,77 @@ impl Parser<'_> {
 
         self.advance()?;
         Some(self.tree.add_node(Node::BindingIdentifier, token.span))
+    }
+
+    /// Parses a string literal with interpolations, from its [`TokenKind::StringHead`], as yuku
+    /// parses a template literal. The lexer cannot tell the `)` closing an interpolation from
+    /// any other, so it is rescanned as the start of the next segment once the interpolated
+    /// expression ends.
+    pub(super) fn parse_string_interpolation(&mut self) -> Option<NodeIndex> {
+        let head = self.current_token;
+        debug_assert_eq!(head.kind, TokenKind::StringHead);
+        let mut end = head.span.end;
+
+        let parts = self.with_scratch(|parser| {
+            let segment = parser.add_string_segment(head);
+            parser.scratch.push(segment);
+            parser.advance()?;
+
+            loop {
+                let expression = parser.parse_expression()?;
+                parser.scratch.push(expression);
+
+                let right_paren = parser.current_token;
+                if right_paren.kind != TokenKind::RightParen {
+                    parser.report_expected("`)`", Some("Close the interpolation with `)`"));
+                    return None;
+                }
+                let continuation = match parser
+                    .lexer
+                    .rescan_string_continuation(right_paren.span.start)
+                {
+                    Ok(token) => token,
+                    Err(error) => {
+                        parser.report_lexical_error(error);
+                        return None;
+                    }
+                };
+                let segment = parser.add_string_segment(continuation);
+                parser.scratch.push(segment);
+                end = continuation.span.end;
+
+                // The continuation replaces the `)` it was rescanned from.
+                parser.current_token = continuation;
+                parser.advance()?;
+                if continuation.kind == TokenKind::StringTail {
+                    return Some(());
+                }
+            }
+        })?;
+
+        let span = Span {
+            start: head.span.start,
+            end,
+        };
+        let interpolation = StringInterpolation { parts };
+        Some(
+            self.tree
+                .add_node(Node::StringInterpolation(interpolation), span),
+        )
+    }
+
+    /// Adds the text of a string head, middle or tail as a segment, without its delimiters: the
+    /// opening quote or `)` before it, and the `\(` or closing quote after it.
+    fn add_string_segment(&mut self, token: Token) -> NodeIndex {
+        let closing_length = match token.kind {
+            TokenKind::StringHead | TokenKind::StringMiddle => 2,
+            TokenKind::StringTail => 1,
+            _ => unreachable!("not a string part: {token:?}"),
+        };
+        let span = Span {
+            start: token.span.start + 1,
+            end: token.span.end - closing_length,
+        };
+        self.tree.add_node(Node::StringSegment, span)
     }
 }

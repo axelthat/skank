@@ -3,35 +3,35 @@ error: Invalid escape sequence in string literal
   |
 1 | let unknown = "\q";
   |                ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
  --> input.skank:2:13
   |
 2 | let null = "\0";
   |             ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
  --> input.skank:3:21
   |
 3 | let single_quote = "\'";
   |                     ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
  --> input.skank:4:15
   |
 4 | let dollar = "\$";
   |               ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
  --> input.skank:5:19
   |
 5 | let multi_byte = "\é";
   |                   ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Malformed Unicode escape sequence
  --> input.skank:6:18
@@ -94,14 +94,14 @@ error: Invalid escape sequence in string literal
    |
 16 | let first_error_only = "\q \u{D800}";
    |                         ^^
-   = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
   --> input.skank:19:16
    |
 19 | let skipped = "\q \" \u{41}"; let next = ;
    |                ^^
-   = help: Use `\n`, `\r`, `\t`, `\"`, `\\` or `\u{...}`
+   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Expected an expression, but found `;`
   --> input.skank:19:42

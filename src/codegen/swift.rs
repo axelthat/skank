@@ -1,10 +1,11 @@
 use crate::analyzer::{Semantic, Type};
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
-    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    StringInterpolation, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
-/// Generates top-level Swift code, meant to be compiled as `main.swift`.
+/// Generates top-level Swift code, meant to be compiled as `main.swift`. It imports the skank
+/// runtime module only when it uses the runtime.
 pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -13,9 +14,13 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         tree,
         semantic,
         output: String::with_capacity(tree.source().len()),
+        uses_runtime: false,
     };
     for &statement in tree.children(program.body) {
         generator.emit_statement(statement);
+    }
+    if generator.uses_runtime {
+        generator.output.insert_str(0, "import skank\n\n");
     }
     generator.output
 }
@@ -24,6 +29,8 @@ struct Swift<'a, 'source> {
     tree: &'a Tree<'source>,
     semantic: &'a Semantic,
     output: String,
+    /// Whether the output calls the skank runtime, so it must import it.
+    uses_runtime: bool,
 }
 
 impl Swift<'_, '_> {
@@ -41,6 +48,8 @@ impl Swift<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -108,6 +117,8 @@ impl Swift<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
@@ -129,6 +140,9 @@ impl Swift<'_, '_> {
             // Swift has every skank escape, with the same meaning and the same limits on
             // `\u{...}`, so a literal is copied as written.
             Node::StringLiteral => self.output.push_str(self.tree.text(node)),
+            Node::StringInterpolation(interpolation) => {
+                self.emit_string_interpolation(interpolation)
+            }
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -141,7 +155,8 @@ impl Swift<'_, '_> {
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
-            | Node::StringType => unreachable!("not an expression: {node:?}"),
+            | Node::StringType
+            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -160,7 +175,9 @@ impl Swift<'_, '_> {
                 self.output.push(')');
                 return;
             }
-            BinaryOperator::Equal | BinaryOperator::NotEqual if self.is_string(expression.left) => {
+            BinaryOperator::Equal | BinaryOperator::NotEqual
+                if self.semantic.node_type(expression.left) == Type::String =>
+            {
                 self.emit_string_equality(expression);
                 return;
             }
@@ -193,18 +210,31 @@ impl Swift<'_, '_> {
         self.output.push_str(".unicodeScalars)");
     }
 
-    /// Whether the expression at `node` is a String. Only literals and variables can be, as no
-    /// operation produces a String.
-    fn is_string(&self, node: NodeIndex) -> bool {
-        let (node, _) = super::operand(self.tree, node);
-        match *self.tree.node(node) {
-            Node::StringLiteral => true,
-            Node::IdentifierReference => {
-                let symbol = self.semantic.node_symbol(node);
-                self.semantic.symbol_type(symbol) == Type::String
+    /// Emits a string with interpolations. Its segments are copied as written, as a string
+    /// literal is. Swift converts a Double to text differently from skank, such as `3.0` for
+    /// `3`, so a Float64 is converted by the runtime's `formatNumber`. Bool and String are
+    /// converted the same way in every target.
+    fn emit_string_interpolation(&mut self, interpolation: StringInterpolation) {
+        let tree = self.tree;
+        self.output.push('"');
+        for (position, &part) in tree.children(interpolation.parts).iter().enumerate() {
+            // segments are at the even positions, see StringInterpolation::parts
+            if position % 2 == 0 {
+                self.output.push_str(tree.text(part));
+                continue;
             }
-            _ => false,
+            self.output.push_str("\\(");
+            if self.semantic.node_type(part) == Type::Float64 {
+                self.uses_runtime = true;
+                self.output.push_str("skank.formatNumber(");
+                self.emit_expression(part);
+                self.output.push(')');
+            } else {
+                self.emit_expression(part);
+            }
+            self.output.push(')');
         }
+        self.output.push('"');
     }
 
     /// Emits the operand of an operation, wrapped in parentheses when it is an operation

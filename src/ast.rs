@@ -133,6 +133,12 @@ pub enum Node {
     /// Text between double quotes, such as `"a\n"`. Its span covers the quotes. The lexer has
     /// validated its escapes, which are decoded from the source text where needed.
     StringLiteral,
+    StringInterpolation(StringInterpolation),
+    /// The text of a [`StringInterpolation`] between two of its delimiters, which are the
+    /// quotes and the `\(` and `)` around each interpolated expression. Its span covers only the
+    /// text, as written in the source, and is empty when the delimiters touch, as between `)`
+    /// and `\(` in `"\(a)\(b)"`. The lexer has validated its escapes.
+    StringSegment,
     BinaryExpression(BinaryExpression),
     UnaryExpression(UnaryExpression),
     ParenthesizedExpression(ParenthesizedExpression),
@@ -227,6 +233,22 @@ impl AssignmentOperator {
             AssignmentOperator::RemainderAssign => TokenKind::PercentAssign,
         }
     }
+}
+
+/// A string literal with expressions interpolated into it, which are converted to text.
+///
+/// ## Example
+/// ```skank
+/// let a = "x = \(x + 1)!";
+/// //       ^^^^ parts[0]
+/// //              ^^^^^ parts[1]
+/// //                     ^ parts[2]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StringInterpolation {
+    /// `StringSegment`s and expressions in source order, starting and ending with a segment
+    /// and alternating between them, so the parts at odd positions are the expressions.
+    pub parts: IndexRange,
 }
 
 /// An infix operation on two operands. Every binary operator is left-associative.

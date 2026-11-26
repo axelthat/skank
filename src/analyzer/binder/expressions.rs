@@ -18,13 +18,22 @@ impl Binder<'_, '_> {
             | Node::FloatLiteral
             | Node::BooleanLiteral
             | Node::StringLiteral => {}
+            Node::StringInterpolation(interpolation) => {
+                // Expressions are at the odd positions, between segments. Children are read
+                // by position because reporting mutates the tree.
+                for position in (1..interpolation.parts.len).step_by(2) {
+                    let expression = self.tree.children(interpolation.parts)[position as usize];
+                    self.bind_expression(expression);
+                }
+            }
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
-            | Node::StringType => unreachable!("not an expression: {node:?}"),
+            | Node::StringType
+            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
         }
     }
 

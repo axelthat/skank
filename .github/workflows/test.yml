@@ -65,5 +65,21 @@ jobs:
           node --version
           tsc --version
 
+      - name: Test the TypeScript runtime
+        working-directory: runtime/ts
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Test the Swift runtime
+        run: swift test --package-path runtime/swift
+
+      - name: Test the Kotlin runtime
+        working-directory: runtime/kotlin
+        run: ./gradlew test
+
+      # The fixture runner compiles the Swift and Kotlin runtimes itself, see tests/fixtures.rs.
       - name: Test
         run: cargo test
