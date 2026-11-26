@@ -118,7 +118,23 @@ impl<'source> Lexer<'source> {
                 b'=' => self.scan_punctuation(TokenKind::PercentAssign, 2),
                 _ => self.scan_punctuation(TokenKind::Percent, 1),
             }),
-            b'=' => Ok(self.scan_punctuation(TokenKind::Assign, 1)),
+            b'=' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::Equal, 2),
+                _ => self.scan_punctuation(TokenKind::Assign, 1),
+            }),
+            // a lone `!` starts no token yet
+            b'!' => match self.peek(1) {
+                b'=' => Ok(self.scan_punctuation(TokenKind::NotEqual, 2)),
+                _ => Err(self.scan_unexpected_character()),
+            },
+            b'<' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::LessThanEqual, 2),
+                _ => self.scan_punctuation(TokenKind::LessThan, 1),
+            }),
+            b'>' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::GreaterThanEqual, 2),
+                _ => self.scan_punctuation(TokenKind::GreaterThan, 1),
+            }),
             b':' => Ok(self.scan_punctuation(TokenKind::Colon, 1)),
             b';' => Ok(self.scan_punctuation(TokenKind::Semicolon, 1)),
             b'(' => Ok(self.scan_punctuation(TokenKind::LeftParen, 1)),

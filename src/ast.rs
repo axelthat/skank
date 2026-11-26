@@ -256,6 +256,18 @@ pub enum BinaryOperator {
     Divide,
     /// `%`, the remainder of a division truncated toward zero, which has the sign of `left`.
     Remainder,
+    /// `==`
+    Equal,
+    /// `!=`
+    NotEqual,
+    /// `<`
+    LessThan,
+    /// `>`
+    GreaterThan,
+    /// `<=`
+    LessThanEqual,
+    /// `>=`
+    GreaterThanEqual,
 }
 
 impl BinaryOperator {
@@ -267,6 +279,12 @@ impl BinaryOperator {
             TokenKind::Star => BinaryOperator::Multiply,
             TokenKind::Slash => BinaryOperator::Divide,
             TokenKind::Percent => BinaryOperator::Remainder,
+            TokenKind::Equal => BinaryOperator::Equal,
+            TokenKind::NotEqual => BinaryOperator::NotEqual,
+            TokenKind::LessThan => BinaryOperator::LessThan,
+            TokenKind::GreaterThan => BinaryOperator::GreaterThan,
+            TokenKind::LessThanEqual => BinaryOperator::LessThanEqual,
+            TokenKind::GreaterThanEqual => BinaryOperator::GreaterThanEqual,
             _ => unreachable!("not a binary operator: {kind:?}"),
         }
     }
@@ -279,6 +297,12 @@ impl BinaryOperator {
             BinaryOperator::Multiply => TokenKind::Star,
             BinaryOperator::Divide => TokenKind::Slash,
             BinaryOperator::Remainder => TokenKind::Percent,
+            BinaryOperator::Equal => TokenKind::Equal,
+            BinaryOperator::NotEqual => TokenKind::NotEqual,
+            BinaryOperator::LessThan => TokenKind::LessThan,
+            BinaryOperator::GreaterThan => TokenKind::GreaterThan,
+            BinaryOperator::LessThanEqual => TokenKind::LessThanEqual,
+            BinaryOperator::GreaterThanEqual => TokenKind::GreaterThanEqual,
         }
     }
 }

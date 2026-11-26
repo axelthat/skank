@@ -1,0 +1,42 @@
+// every operator on Float64
+let a = 1;
+let b = 2;
+let eq = a == b;
+let ne = a != b;
+let lt = a < b;
+let gt = a > b;
+let le = a <= 1;
+let ge = b >= 3;
+
+// comparisons bind more loosely than arithmetic
+let sum = a + 1 >= b * 1;
+let neg = -a < b % 2;
+
+// Bool equality
+let t = true;
+let f = false;
+let same = t == f;
+let diff = (a < b) != (b < a);
+
+// literals on both sides
+let literals = 1 == 2;
+let negated = -1 != 2;
+let bools = true == false;
+let doubly = -(-1) == 1;
+
+// a Bool variable on both sides, copied and reassigned
+let u = t;
+let copied = u == f;
+let mut m = true;
+m = false;
+let reassigned = m == true;
+let mut result = false;
+result = a <= b;
+
+// a computed Bool operand
+let computed = t == (1 < 2);
+
+// names that a target reserves
+let self = 3;
+let this = self <= 3;
+let fun = this != result;

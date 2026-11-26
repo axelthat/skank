@@ -149,6 +149,12 @@ impl Swift<'_, '_> {
                 self.output.push(')');
                 return;
             }
+            BinaryOperator::Equal => "==",
+            BinaryOperator::NotEqual => "!=",
+            BinaryOperator::LessThan => "<",
+            BinaryOperator::GreaterThan => ">",
+            BinaryOperator::LessThanEqual => "<=",
+            BinaryOperator::GreaterThanEqual => ">=",
         };
         self.emit_operand(expression.left);
         self.output.push(' ');

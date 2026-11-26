@@ -1,3 +1,4 @@
+use crate::analyzer::{Semantic, Type};
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
     Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
@@ -7,12 +8,13 @@ use crate::keyword::RESERVED_WORD;
 /// Generates a TypeScript module. It always ends with `export {};`, which makes TypeScript
 /// treat it as a module whatever the compiler options. A script would share the global scope
 /// with names such as `name` and `length`, which would then be rejected as variable names.
-pub(super) fn generate(tree: &Tree<'_>) -> String {
+pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
     };
     let mut generator = TypeScript {
         tree,
+        semantic,
         output: String::with_capacity(tree.source().len()),
     };
     for &statement in tree.children(program.body) {
@@ -24,6 +26,7 @@ pub(super) fn generate(tree: &Tree<'_>) -> String {
 
 struct TypeScript<'a, 'source> {
     tree: &'a Tree<'source>,
+    semantic: &'a Semantic,
     output: String,
 }
 
@@ -53,10 +56,14 @@ impl TypeScript<'_, '_> {
             "const "
         });
         self.emit_name(declaration.binding);
-        if !declaration.type_annotation.is_null() {
-            self.output.push_str(": ");
-            self.emit_type(declaration.type_annotation);
-        }
+        // Every declaration states its type, even when skank infers it. A `const` without one
+        // would take the literal type of a literal initializer, such as `1`, and TypeScript
+        // rejects `==` between two literal types that cannot be equal (TS2367), so
+        // `let a = 1; let b = 2; let c = a == b;` would not compile.
+        let symbol = self.semantic.node_symbol(declaration.binding);
+        self.output.push_str(": ");
+        self.output
+            .push_str(type_name(self.semantic.symbol_type(symbol)));
         self.output.push_str(" = ");
         self.emit_expression(declaration.init);
         self.output.push_str(";\n");
@@ -86,24 +93,6 @@ impl TypeScript<'_, '_> {
         self.output.push_str(name);
     }
 
-    fn emit_type(&mut self, node: NodeIndex) {
-        match *self.tree.node(node) {
-            Node::Float64Type => self.output.push_str("number"),
-            Node::BoolType => self.output.push_str("boolean"),
-            Node::Program(_)
-            | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
-            | Node::BindingIdentifier
-            | Node::IdentifierReference
-            | Node::IntegerLiteral
-            | Node::FloatLiteral
-            | Node::BooleanLiteral
-            | Node::BinaryExpression(_)
-            | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
-        }
-    }
-
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             // Every TypeScript number is a double already, so literals are copied as written.
@@ -129,7 +118,24 @@ impl TypeScript<'_, '_> {
     }
 
     fn emit_binary_expression(&mut self, expression: BinaryExpression) {
-        self.emit_operand(expression.left);
+        let is_equality = matches!(
+            expression.operator,
+            BinaryOperator::Equal | BinaryOperator::NotEqual
+        );
+        let left_literal = self.literal_type(expression.left);
+        match left_literal {
+            // TypeScript rejects `===` between two literal types that cannot be equal
+            // (TS2367), such as `1 === 2`, so the left operand is widened to its plain type.
+            Some(literal_type) if is_equality && self.literal_type(expression.right).is_some() => {
+                self.output.push('(');
+                let (left, _) = super::operand(self.tree, expression.left);
+                self.emit_expression(left);
+                self.output.push_str(" as ");
+                self.output.push_str(literal_type);
+                self.output.push(')');
+            }
+            _ => self.emit_operand(expression.left),
+        }
         self.output.push_str(match expression.operator {
             BinaryOperator::Add => " + ",
             BinaryOperator::Subtract => " - ",
@@ -137,8 +143,49 @@ impl TypeScript<'_, '_> {
             BinaryOperator::Divide => " / ",
             // the remainder with the sign of the dividend, as in Rust
             BinaryOperator::Remainder => " % ",
+            // Strict equality never converts its operands, which matches skank, whose
+            // operands always have the same type.
+            BinaryOperator::Equal => " === ",
+            BinaryOperator::NotEqual => " !== ",
+            BinaryOperator::LessThan => " < ",
+            BinaryOperator::GreaterThan => " > ",
+            BinaryOperator::LessThanEqual => " <= ",
+            BinaryOperator::GreaterThanEqual => " >= ",
         });
         self.emit_operand(expression.right);
+    }
+
+    /// The plain type of the expression at `node` when TypeScript may give it a literal type
+    /// instead, such as `1` or `true`:
+    ///
+    /// - A literal, and a negated number literal, have a literal type.
+    /// - A Bool variable may have one, although its declaration states `boolean`, because
+    ///   `boolean` is the union `true | false`, and TypeScript narrows a variable of a union
+    ///   type to the type of the value last assigned to it.
+    ///
+    /// A Float64 variable never has a literal type, because its declaration states `number`,
+    /// which is no union. A computed value, such as `a < b`, has a plain type.
+    fn literal_type(&self, node: NodeIndex) -> Option<&'static str> {
+        let (node, _) = super::operand(self.tree, node);
+        match *self.tree.node(node) {
+            Node::IntegerLiteral | Node::FloatLiteral => Some("number"),
+            Node::BooleanLiteral => Some("boolean"),
+            Node::IdentifierReference => {
+                let symbol = self.semantic.node_symbol(node);
+                (self.semantic.symbol_type(symbol) == Type::Bool).then_some("boolean")
+            }
+            // A negated number literal is emitted as `-1`, which has the literal type `-1`.
+            // A doubly negated one is emitted as `-(-1)`, which is a plain number.
+            Node::UnaryExpression(expression) => {
+                let (argument, _) = super::operand(self.tree, expression.argument);
+                matches!(
+                    self.tree.node(argument),
+                    Node::IntegerLiteral | Node::FloatLiteral
+                )
+                .then_some("number")
+            }
+            _ => None,
+        }
     }
 
     /// Emits the operand of an operation, wrapped in parentheses when it is an operation
@@ -218,4 +265,13 @@ fn is_reserved(name: &str) -> bool {
             | "with"
             | "yield"
     )
+}
+
+/// The TypeScript spelling of `value_type`.
+fn type_name(value_type: Type) -> &'static str {
+    match value_type {
+        Type::Float64 => "number",
+        Type::Bool => "boolean",
+        Type::Unresolved | Type::Error => unreachable!("codegen runs on error-free trees only"),
+    }
 }

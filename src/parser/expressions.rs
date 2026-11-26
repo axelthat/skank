@@ -14,6 +14,8 @@ impl Parser<'_> {
     /// `min_precedence`. A looser operator ends the expression and is left for the caller.
     fn parse_expression_with(&mut self, min_precedence: u8) -> Option<NodeIndex> {
         let mut left = self.parse_prefix()?;
+        // The precedence of the operator that produced `left`, or zero when `left` is the prefix.
+        let mut left_precedence = 0;
 
         loop {
             let operator_kind = self.current_token.kind;
@@ -22,7 +24,19 @@ impl Parser<'_> {
             if precedence == 0 || precedence < min_precedence {
                 return Some(left);
             }
+            // Comparisons do not associate, as in Rust: `a < b < c` is rejected rather than
+            // read as `(a < b) < c`. A parenthesized comparison is a prefix, so it can still be
+            // compared.
+            if precedence == Precedence::COMPARISON && left_precedence == Precedence::COMPARISON {
+                self.report(
+                    self.current_token.span,
+                    "Comparison operators cannot be chained".to_owned(),
+                    None,
+                );
+                return None;
+            }
             left = self.parse_binary_expression(left, operator_kind, precedence)?;
+            left_precedence = precedence;
         }
     }
 

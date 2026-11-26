@@ -147,6 +147,12 @@ impl Kotlin<'_, '_> {
             BinaryOperator::Divide => " / ",
             // the remainder with the sign of the dividend, as in Rust
             BinaryOperator::Remainder => " % ",
+            BinaryOperator::Equal => " == ",
+            BinaryOperator::NotEqual => " != ",
+            BinaryOperator::LessThan => " < ",
+            BinaryOperator::GreaterThan => " > ",
+            BinaryOperator::LessThanEqual => " <= ",
+            BinaryOperator::GreaterThanEqual => " >= ",
         });
         self.emit_operand(expression.right);
     }

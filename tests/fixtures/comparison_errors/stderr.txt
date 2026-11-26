@@ -1,0 +1,83 @@
+error: Comparison operators cannot be chained
+ --> input.skank:1:15
+  |
+1 | let a = 1 < 2 < 3;
+  |               ^
+
+error: Comparison operators cannot be chained
+ --> input.skank:2:16
+  |
+2 | let b = 1 == 2 == 3;
+  |                ^^
+
+error: Comparison operators cannot be chained
+ --> input.skank:3:15
+  |
+3 | let c = 1 < 2 >= 3;
+  |               ^^
+
+error: Cannot find `z` in this scope
+  --> input.skank:12:9
+   |
+12 | let l = z == 1;
+   |         ^
+
+error: Operator `<` cannot be applied to types `Bool` and `Bool`
+ --> input.skank:4:9
+  |
+4 | let d = true < false;
+  |         ^^^^^^^^^^^^
+
+error: Operator `>=` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:5:9
+  |
+5 | let e = 1 >= true;
+  |         ^^^^^^^^^
+
+error: Operator `==` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:6:9
+  |
+6 | let f = 1 == true;
+  |         ^^^^^^^^^
+
+error: Operator `!=` cannot be applied to types `Bool` and `Float64`
+ --> input.skank:7:9
+  |
+7 | let g = false != 2.5;
+  |         ^^^^^^^^^^^^
+
+error: Type `Bool` is not assignable to type `Float64`
+ --> input.skank:8:18
+  |
+8 | let h: Float64 = 1 < 2;
+  |                  ^^^^^
+
+error: Operator `+` cannot be applied to types `Bool` and `Float64`
+ --> input.skank:9:9
+  |
+9 | let i = (1 < 2) + 1;
+  |         ^^^^^^^^^^^
+
+error: Operator `-` cannot be applied to type `Bool`
+  --> input.skank:10:9
+   |
+10 | let j = -(1 == 1);
+   |         ^^^^^^^^^
+
+error: Operator `<` cannot be applied to types `Bool` and `Float64`
+  --> input.skank:11:9
+   |
+11 | let k = (1 < 2) < 3;
+   |         ^^^^^^^^^^^
+
+error: Type `Bool` is not assignable to type `Float64`
+  --> input.skank:14:5
+   |
+14 | m = 1 > 2;
+   |     ^^^^^
+
+error: Operator `+=` cannot be applied to types `Float64` and `Bool`
+  --> input.skank:15:1
+   |
+15 | m += 1 < 2;
+   | ^^^^^^^^^^

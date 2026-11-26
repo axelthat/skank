@@ -33,7 +33,7 @@ fn main() -> ExitCode {
     }
 
     let mut tree = parse(&source);
-    analyze(&mut tree);
+    let semantic = analyze(&mut tree);
     if !tree.diagnostics.is_empty() {
         eprint!("{}", report::render(&tree, input));
         return ExitCode::FAILURE;
@@ -49,7 +49,7 @@ fn main() -> ExitCode {
     }
     for target in Target::ALL {
         let path = output_directory.join(target.file_name());
-        if let Err(error) = fs::write(&path, generate(&tree, target)) {
+        if let Err(error) = fs::write(&path, generate(&tree, &semantic, target)) {
             eprintln!("error: cannot write `{}`: {error}", path.display());
             return ExitCode::from(2);
         }

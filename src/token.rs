@@ -17,12 +17,14 @@ pub struct Precedence;
 impl Precedence {
     /// Below every operator, so parsing at this precedence accepts any expression.
     pub const LOWEST: u8 = 0;
+    /// `==`, `!=`, `<`, `>`, `<=` and `>=`, which share one level as in Rust.
+    pub const COMPARISON: u8 = 1;
     /// `+` and `-`.
-    pub const ADDITIVE: u8 = 1;
+    pub const ADDITIVE: u8 = 2;
     /// `*`, `/` and `%`.
-    pub const MULTIPLICATIVE: u8 = 2;
+    pub const MULTIPLICATIVE: u8 = 3;
     /// Prefix `-`, whose operand can only be another prefix expression or a primary one.
-    pub const UNARY: u8 = 3;
+    pub const UNARY: u8 = 4;
 }
 
 // Every precedence must fit in the bits reserved for it, below the next mask bit.
@@ -65,29 +67,41 @@ pub enum TokenKind {
     Slash = 13 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
     /// `%`.
     Percent = 14 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `==`.
+    Equal = 15 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `!=`.
+    NotEqual = 16 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `<`.
+    LessThan = 17 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `>`.
+    GreaterThan = 18 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `<=`.
+    LessThanEqual = 19 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `>=`.
+    GreaterThanEqual = 20 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
 
     // assignment operators
     /// `=`.
-    Assign = 15 | Mask::IS_ASSIGNMENT_OPERATOR,
+    Assign = 21 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `+=`.
-    PlusAssign = 16 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PlusAssign = 22 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `-=`.
-    MinusAssign = 17 | Mask::IS_ASSIGNMENT_OPERATOR,
+    MinusAssign = 23 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `*=`.
-    StarAssign = 18 | Mask::IS_ASSIGNMENT_OPERATOR,
+    StarAssign = 24 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `/=`.
-    SlashAssign = 19 | Mask::IS_ASSIGNMENT_OPERATOR,
+    SlashAssign = 25 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `%=`.
-    PercentAssign = 20 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PercentAssign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
 
     // punctuation
-    Colon = 21,
-    Semicolon = 22,
-    LeftParen = 23,
-    RightParen = 24,
+    Colon = 27,
+    Semicolon = 28,
+    LeftParen = 29,
+    RightParen = 30,
 
     /// The end of the source text.
-    Eof = 25,
+    Eof = 31,
 }
 
 impl TokenKind {
@@ -122,6 +136,12 @@ impl TokenKind {
             TokenKind::Star => Some("*"),
             TokenKind::Slash => Some("/"),
             TokenKind::Percent => Some("%"),
+            TokenKind::Equal => Some("=="),
+            TokenKind::NotEqual => Some("!="),
+            TokenKind::LessThan => Some("<"),
+            TokenKind::GreaterThan => Some(">"),
+            TokenKind::LessThanEqual => Some("<="),
+            TokenKind::GreaterThanEqual => Some(">="),
 
             TokenKind::Assign => Some("="),
             TokenKind::PlusAssign => Some("+="),

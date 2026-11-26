@@ -1,6 +1,6 @@
 use super::Checker;
 use crate::analyzer::semantic::Type;
-use crate::ast::{BinaryExpression, Node, NodeIndex, UnaryExpression};
+use crate::ast::{BinaryExpression, BinaryOperator, Node, NodeIndex, UnaryExpression};
 
 impl Checker<'_, '_> {
     /// The type of the expression at `node`.
@@ -37,8 +37,14 @@ impl Checker<'_, '_> {
         symbol_type
     }
 
-    /// Every arithmetic operator takes two Float64 operands and produces a Float64. An
-    /// operation on an operand of another type is reported and typed as an error, so the
+    /// The type a binary operation produces, given the types of its operands:
+    ///
+    /// - `+`, `-`, `*`, `/` and `%` take two Float64 and produce a Float64.
+    /// - `<`, `>`, `<=` and `>=` take two Float64 and produce a Bool. Bool has no order,
+    ///   because Swift's `Bool` has no `<`.
+    /// - `==` and `!=` take two operands of the same type and produce a Bool.
+    ///
+    /// An operation on operands of any other types is reported and typed as an error, so the
     /// mistake is not reported again where its value is used.
     fn check_binary_expression(&mut self, node: NodeIndex, expression: BinaryExpression) -> Type {
         let left_type = self.check_expression(expression.left);
@@ -46,8 +52,24 @@ impl Checker<'_, '_> {
         if left_type == Type::Error || right_type == Type::Error {
             return Type::Error;
         }
-        if left_type == Type::Float64 && right_type == Type::Float64 {
-            return Type::Float64;
+
+        let both_float64 = left_type == Type::Float64 && right_type == Type::Float64;
+        let result_type = match expression.operator {
+            BinaryOperator::Add
+            | BinaryOperator::Subtract
+            | BinaryOperator::Multiply
+            | BinaryOperator::Divide
+            | BinaryOperator::Remainder => both_float64.then_some(Type::Float64),
+            BinaryOperator::LessThan
+            | BinaryOperator::GreaterThan
+            | BinaryOperator::LessThanEqual
+            | BinaryOperator::GreaterThanEqual => both_float64.then_some(Type::Bool),
+            BinaryOperator::Equal | BinaryOperator::NotEqual => {
+                (left_type == right_type).then_some(Type::Bool)
+            }
+        };
+        if let Some(result_type) = result_type {
+            return result_type;
         }
 
         let operator = expression.operator.to_token().lexeme();
