@@ -1,0 +1,52 @@
+name: Test
+
+on: push
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      KOTLIN_VERSION: 2.4.21
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      # Fixtures compare target compiler output exactly, so each toolchain is pinned to the
+      # version the expected output was recorded with.
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.4.2"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install Kotlin
+        run: |
+          archive="kotlin-compiler-$KOTLIN_VERSION.zip"
+          url="https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "$url/$archive"
+          echo "$(curl -fsSL "$url/$archive.sha256")  $RUNNER_TEMP/$archive" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+
+      - name: Install TypeScript
+        run: npm install --global typescript@7.0.2
+
+      - name: Toolchain versions
+        run: |
+          rustc --version
+          swiftc --version
+          kotlinc -version
+          java -version
+          node --version
+          tsc --version
+
+      - name: Test
+        run: cargo test
