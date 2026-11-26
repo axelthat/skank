@@ -1,0 +1,78 @@
+error: Comparison operators cannot be chained
+  --> input.skank:14:15
+   |
+14 | let m = 1 < 2 < 3 && true;
+   |               ^
+   = help: Split the comparison in two, such as `a < b && b < c`
+
+error: Cannot find `z` in this scope
+  --> input.skank:10:10
+   |
+10 | let j = !z;
+   |          ^
+
+error: Operator `&&` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:1:9
+  |
+1 | let a = 1 && true;
+  |         ^^^^^^^^^
+
+error: Operator `||` cannot be applied to types `Bool` and `Float64`
+ --> input.skank:2:9
+  |
+2 | let b = false || 2;
+  |         ^^^^^^^^^^
+
+error: Operator `||` cannot be applied to types `Float64` and `Float64`
+ --> input.skank:3:9
+  |
+3 | let c = 1 || 2;
+  |         ^^^^^^
+
+error: Operator `!` cannot be applied to type `Float64`
+ --> input.skank:4:9
+  |
+4 | let d = !1;
+  |         ^^
+
+error: Operator `!` cannot be applied to type `Float64`
+ --> input.skank:5:9
+  |
+5 | let e = !(1 + 2);
+  |         ^^^^^^^^
+
+error: Operator `-` cannot be applied to type `Bool`
+ --> input.skank:6:9
+  |
+6 | let f = -true;
+  |         ^^^^^
+
+error: Type `Bool` is not assignable to type `Float64`
+ --> input.skank:7:18
+  |
+7 | let g: Float64 = true && false;
+  |                  ^^^^^^^^^^^^^
+
+error: Operator `&&` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:8:10
+  |
+8 | let h = (1 && true) || false;
+  |          ^^^^^^^^^
+
+error: Operator `!` cannot be applied to type `Float64`
+ --> input.skank:9:10
+  |
+9 | let i = !!1.5;
+  |          ^^^^
+
+error: Operator `+=` cannot be applied to types `Float64` and `Bool`
+  --> input.skank:12:1
+   |
+12 | k += !false;
+   | ^^^^^^^^^^^
+
+error: Operator `+` cannot be applied to types `Bool` and `Float64`
+  --> input.skank:13:9
+   |
+13 | let l = !(1 < 2) + 1;
+   |         ^^^^^^^^^^^^

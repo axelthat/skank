@@ -268,6 +268,10 @@ pub enum BinaryOperator {
     LessThanEqual,
     /// `>=`
     GreaterThanEqual,
+    /// `&&`, which evaluates `right` only when `left` is true.
+    LogicalAnd,
+    /// `||`, which evaluates `right` only when `left` is false.
+    LogicalOr,
 }
 
 impl BinaryOperator {
@@ -285,6 +289,8 @@ impl BinaryOperator {
             TokenKind::GreaterThan => BinaryOperator::GreaterThan,
             TokenKind::LessThanEqual => BinaryOperator::LessThanEqual,
             TokenKind::GreaterThanEqual => BinaryOperator::GreaterThanEqual,
+            TokenKind::LogicalAnd => BinaryOperator::LogicalAnd,
+            TokenKind::LogicalOr => BinaryOperator::LogicalOr,
             _ => unreachable!("not a binary operator: {kind:?}"),
         }
     }
@@ -303,6 +309,8 @@ impl BinaryOperator {
             BinaryOperator::GreaterThan => TokenKind::GreaterThan,
             BinaryOperator::LessThanEqual => TokenKind::LessThanEqual,
             BinaryOperator::GreaterThanEqual => TokenKind::GreaterThanEqual,
+            BinaryOperator::LogicalAnd => TokenKind::LogicalAnd,
+            BinaryOperator::LogicalOr => TokenKind::LogicalOr,
         }
     }
 }
@@ -314,6 +322,9 @@ impl BinaryOperator {
 /// let a = -1;
 /// //      ^ operator
 /// //       ^ argument
+/// let b = !true;
+/// //      ^ operator
+/// //       ^^^^ argument
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UnaryExpression {
@@ -327,6 +338,8 @@ pub struct UnaryExpression {
 pub enum UnaryOperator {
     /// `-`
     Negate,
+    /// `!`
+    LogicalNot,
 }
 
 impl UnaryOperator {
@@ -334,6 +347,7 @@ impl UnaryOperator {
     pub fn from_token(kind: TokenKind) -> UnaryOperator {
         match kind {
             TokenKind::Minus => UnaryOperator::Negate,
+            TokenKind::LogicalNot => UnaryOperator::LogicalNot,
             _ => unreachable!("not a unary operator: {kind:?}"),
         }
     }
@@ -342,6 +356,7 @@ impl UnaryOperator {
     pub fn to_token(self) -> TokenKind {
         match self {
             UnaryOperator::Negate => TokenKind::Minus,
+            UnaryOperator::LogicalNot => TokenKind::LogicalNot,
         }
     }
 }

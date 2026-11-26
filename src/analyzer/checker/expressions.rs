@@ -1,6 +1,8 @@
 use super::Checker;
 use crate::analyzer::semantic::Type;
-use crate::ast::{BinaryExpression, BinaryOperator, Node, NodeIndex, UnaryExpression};
+use crate::ast::{
+    BinaryExpression, BinaryOperator, Node, NodeIndex, UnaryExpression, UnaryOperator,
+};
 
 impl Checker<'_, '_> {
     /// The type of the expression at `node`.
@@ -43,6 +45,7 @@ impl Checker<'_, '_> {
     /// - `<`, `>`, `<=` and `>=` take two Float64 and produce a Bool. Bool has no order,
     ///   because Swift's `Bool` has no `<`.
     /// - `==` and `!=` take two operands of the same type and produce a Bool.
+    /// - `&&` and `||` take two Bool and produce a Bool.
     ///
     /// An operation on operands of any other types is reported and typed as an error, so the
     /// mistake is not reported again where its value is used.
@@ -54,6 +57,7 @@ impl Checker<'_, '_> {
         }
 
         let both_float64 = left_type == Type::Float64 && right_type == Type::Float64;
+        let both_bool = left_type == Type::Bool && right_type == Type::Bool;
         let result_type = match expression.operator {
             BinaryOperator::Add
             | BinaryOperator::Subtract
@@ -66,6 +70,9 @@ impl Checker<'_, '_> {
             | BinaryOperator::GreaterThanEqual => both_float64.then_some(Type::Bool),
             BinaryOperator::Equal | BinaryOperator::NotEqual => {
                 (left_type == right_type).then_some(Type::Bool)
+            }
+            BinaryOperator::LogicalAnd | BinaryOperator::LogicalOr => {
+                both_bool.then_some(Type::Bool)
             }
         };
         if let Some(result_type) = result_type {
@@ -83,15 +90,21 @@ impl Checker<'_, '_> {
         Type::Error
     }
 
-    /// Negation takes a Float64 operand and produces a Float64. Any other operand is reported
-    /// and typed as an error, as in [`Checker::check_binary_expression`].
+    /// The type a prefix operation produces, given the type of its operand: `-` takes a
+    /// Float64 and produces a Float64, and `!` takes a Bool and produces a Bool. Any other
+    /// operand is reported and typed as an error, as in [`Checker::check_binary_expression`].
     fn check_unary_expression(&mut self, node: NodeIndex, expression: UnaryExpression) -> Type {
         let argument_type = self.check_expression(expression.argument);
         if argument_type == Type::Error {
             return Type::Error;
         }
-        if argument_type == Type::Float64 {
-            return Type::Float64;
+
+        let operand_type = match expression.operator {
+            UnaryOperator::Negate => Type::Float64,
+            UnaryOperator::LogicalNot => Type::Bool,
+        };
+        if argument_type == operand_type {
+            return operand_type;
         }
 
         let operator = expression.operator.to_token().lexeme();

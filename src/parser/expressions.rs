@@ -31,7 +31,7 @@ impl Parser<'_> {
                 self.report(
                     self.current_token.span,
                     "Comparison operators cannot be chained".to_owned(),
-                    None,
+                    Some("Split the comparison in two, such as `a < b && b < c`"),
                 );
                 return None;
             }
@@ -74,7 +74,7 @@ impl Parser<'_> {
             TokenKind::FloatLiteral => Node::FloatLiteral,
             TokenKind::True | TokenKind::False => Node::BooleanLiteral,
             TokenKind::Identifier => Node::IdentifierReference,
-            TokenKind::Minus => return self.parse_unary_expression(),
+            TokenKind::Minus | TokenKind::LogicalNot => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             _ => {
                 self.report_expected("an expression", None);

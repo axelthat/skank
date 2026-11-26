@@ -127,9 +127,9 @@ impl TypeScript<'_, '_> {
             // TypeScript rejects `===` between two literal types that cannot be equal
             // (TS2367), such as `1 === 2`, so the left operand is widened to its plain type.
             Some(literal_type) if is_equality && self.literal_type(expression.right).is_some() => {
+                // `as` binds more tightly than any operator, so an operation is parenthesized.
                 self.output.push('(');
-                let (left, _) = super::operand(self.tree, expression.left);
-                self.emit_expression(left);
+                self.emit_operand(expression.left);
                 self.output.push_str(" as ");
                 self.output.push_str(literal_type);
                 self.output.push(')');
@@ -151,6 +151,8 @@ impl TypeScript<'_, '_> {
             BinaryOperator::GreaterThan => " > ",
             BinaryOperator::LessThanEqual => " <= ",
             BinaryOperator::GreaterThanEqual => " >= ",
+            BinaryOperator::LogicalAnd => " && ",
+            BinaryOperator::LogicalOr => " || ",
         });
         self.emit_operand(expression.right);
     }
@@ -162,9 +164,12 @@ impl TypeScript<'_, '_> {
     /// - A Bool variable may have one, although its declaration states `boolean`, because
     ///   `boolean` is the union `true | false`, and TypeScript narrows a variable of a union
     ///   type to the type of the value last assigned to it.
+    /// - `!`, `&&` and `||` may have one, depending on their operands: `!true` is `false`, and
+    ///   so is `a && false` for any `a`. They are treated as always having one, because a
+    ///   needless `as boolean` is harmless.
     ///
     /// A Float64 variable never has a literal type, because its declaration states `number`,
-    /// which is no union. A computed value, such as `a < b`, has a plain type.
+    /// which is no union. A comparison, such as `a < b`, has the plain type `boolean`.
     fn literal_type(&self, node: NodeIndex) -> Option<&'static str> {
         let (node, _) = super::operand(self.tree, node);
         match *self.tree.node(node) {
@@ -176,14 +181,22 @@ impl TypeScript<'_, '_> {
             }
             // A negated number literal is emitted as `-1`, which has the literal type `-1`.
             // A doubly negated one is emitted as `-(-1)`, which is a plain number.
-            Node::UnaryExpression(expression) => {
-                let (argument, _) = super::operand(self.tree, expression.argument);
-                matches!(
-                    self.tree.node(argument),
-                    Node::IntegerLiteral | Node::FloatLiteral
-                )
-                .then_some("number")
-            }
+            Node::UnaryExpression(expression) => match expression.operator {
+                UnaryOperator::Negate => {
+                    let (argument, _) = super::operand(self.tree, expression.argument);
+                    matches!(
+                        self.tree.node(argument),
+                        Node::IntegerLiteral | Node::FloatLiteral
+                    )
+                    .then_some("number")
+                }
+                UnaryOperator::LogicalNot => Some("boolean"),
+            },
+            Node::BinaryExpression(expression) => matches!(
+                expression.operator,
+                BinaryOperator::LogicalAnd | BinaryOperator::LogicalOr
+            )
+            .then_some("boolean"),
             _ => None,
         }
     }
@@ -206,6 +219,7 @@ impl TypeScript<'_, '_> {
         // which Kotlin and TypeScript read as a decrement and Swift rejects as `- -1`.
         self.output.push_str(match expression.operator {
             UnaryOperator::Negate => "-",
+            UnaryOperator::LogicalNot => "!",
         });
         self.emit_operand(expression.argument);
     }

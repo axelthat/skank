@@ -153,6 +153,8 @@ impl Kotlin<'_, '_> {
             BinaryOperator::GreaterThan => " > ",
             BinaryOperator::LessThanEqual => " <= ",
             BinaryOperator::GreaterThanEqual => " >= ",
+            BinaryOperator::LogicalAnd => " && ",
+            BinaryOperator::LogicalOr => " || ",
         });
         self.emit_operand(expression.right);
     }
@@ -175,6 +177,7 @@ impl Kotlin<'_, '_> {
         // which Kotlin and TypeScript read as a decrement and Swift rejects as `- -1`.
         self.output.push_str(match expression.operator {
             UnaryOperator::Negate => "-",
+            UnaryOperator::LogicalNot => "!",
         });
         self.emit_operand(expression.argument);
     }

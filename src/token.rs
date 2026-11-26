@@ -9,6 +9,11 @@ impl Mask {
     const PRECEDENCE_SHIFT: u32 = 9;
     const PRECEDENCE_BITS: u32 = 0b1111;
     const IS_ASSIGNMENT_OPERATOR: u32 = 1 << 13;
+
+    /// The bits that give a token the binary operator precedence `level`.
+    const fn precedence(level: u8) -> u32 {
+        (level as u32) << Mask::PRECEDENCE_SHIFT
+    }
 }
 
 /// Binding strengths of operators, from loosest to tightest, ordered as in Rust.
@@ -17,14 +22,19 @@ pub struct Precedence;
 impl Precedence {
     /// Below every operator, so parsing at this precedence accepts any expression.
     pub const LOWEST: u8 = 0;
+    /// `||`.
+    pub const LOGICAL_OR: u8 = 1;
+    /// `&&`.
+    pub const LOGICAL_AND: u8 = 2;
     /// `==`, `!=`, `<`, `>`, `<=` and `>=`, which share one level as in Rust.
-    pub const COMPARISON: u8 = 1;
+    pub const COMPARISON: u8 = 3;
     /// `+` and `-`.
-    pub const ADDITIVE: u8 = 2;
+    pub const ADDITIVE: u8 = 4;
     /// `*`, `/` and `%`.
-    pub const MULTIPLICATIVE: u8 = 3;
-    /// Prefix `-`, whose operand can only be another prefix expression or a primary one.
-    pub const UNARY: u8 = 4;
+    pub const MULTIPLICATIVE: u8 = 5;
+    /// Prefix `-` and `!`, whose operand can only be another prefix expression or a primary
+    /// one.
+    pub const UNARY: u8 = 6;
 }
 
 // Every precedence must fit in the bits reserved for it, below the next mask bit.
@@ -58,50 +68,56 @@ pub enum TokenKind {
 
     // operators
     /// `+`.
-    Plus = 10 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Plus = 10 | Mask::precedence(Precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 11 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Minus = 11 | Mask::precedence(Precedence::ADDITIVE),
     /// `*`.
-    Star = 12 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Star = 12 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 13 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Slash = 13 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 14 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    Percent = 14 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 15 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    Equal = 15 | Mask::precedence(Precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 16 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    NotEqual = 16 | Mask::precedence(Precedence::COMPARISON),
     /// `<`.
-    LessThan = 17 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    LessThan = 17 | Mask::precedence(Precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 18 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    GreaterThan = 18 | Mask::precedence(Precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 19 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    LessThanEqual = 19 | Mask::precedence(Precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 20 | ((Precedence::COMPARISON as u32) << Mask::PRECEDENCE_SHIFT),
+    GreaterThanEqual = 20 | Mask::precedence(Precedence::COMPARISON),
+    /// `&&`.
+    LogicalAnd = 21 | Mask::precedence(Precedence::LOGICAL_AND),
+    /// `||`.
+    LogicalOr = 22 | Mask::precedence(Precedence::LOGICAL_OR),
+    /// `!`, which is only a prefix operator.
+    LogicalNot = 23,
 
     // assignment operators
     /// `=`.
-    Assign = 21 | Mask::IS_ASSIGNMENT_OPERATOR,
+    Assign = 24 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `+=`.
-    PlusAssign = 22 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PlusAssign = 25 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `-=`.
-    MinusAssign = 23 | Mask::IS_ASSIGNMENT_OPERATOR,
+    MinusAssign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `*=`.
-    StarAssign = 24 | Mask::IS_ASSIGNMENT_OPERATOR,
+    StarAssign = 27 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `/=`.
-    SlashAssign = 25 | Mask::IS_ASSIGNMENT_OPERATOR,
+    SlashAssign = 28 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `%=`.
-    PercentAssign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PercentAssign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
 
     // punctuation
-    Colon = 27,
-    Semicolon = 28,
-    LeftParen = 29,
-    RightParen = 30,
+    Colon = 30,
+    Semicolon = 31,
+    LeftParen = 32,
+    RightParen = 33,
 
     /// The end of the source text.
-    Eof = 31,
+    Eof = 34,
 }
 
 impl TokenKind {
@@ -142,6 +158,9 @@ impl TokenKind {
             TokenKind::GreaterThan => Some(">"),
             TokenKind::LessThanEqual => Some("<="),
             TokenKind::GreaterThanEqual => Some(">="),
+            TokenKind::LogicalAnd => Some("&&"),
+            TokenKind::LogicalOr => Some("||"),
+            TokenKind::LogicalNot => Some("!"),
 
             TokenKind::Assign => Some("="),
             TokenKind::PlusAssign => Some("+="),

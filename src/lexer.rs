@@ -122,9 +122,17 @@ impl<'source> Lexer<'source> {
                 b'=' => self.scan_punctuation(TokenKind::Equal, 2),
                 _ => self.scan_punctuation(TokenKind::Assign, 1),
             }),
-            // a lone `!` starts no token yet
-            b'!' => match self.peek(1) {
-                b'=' => Ok(self.scan_punctuation(TokenKind::NotEqual, 2)),
+            b'!' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::NotEqual, 2),
+                _ => self.scan_punctuation(TokenKind::LogicalNot, 1),
+            }),
+            // a lone `&` or `|` starts no token yet
+            b'&' => match self.peek(1) {
+                b'&' => Ok(self.scan_punctuation(TokenKind::LogicalAnd, 2)),
+                _ => Err(self.scan_unexpected_character()),
+            },
+            b'|' => match self.peek(1) {
+                b'|' => Ok(self.scan_punctuation(TokenKind::LogicalOr, 2)),
                 _ => Err(self.scan_unexpected_character()),
             },
             b'<' => Ok(match self.peek(1) {
