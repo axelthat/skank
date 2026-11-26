@@ -119,6 +119,7 @@ pub struct Diagnostic {
 pub enum Node {
     Program(Program),
     VariableDeclaration(VariableDeclaration),
+    AssignmentStatement(AssignmentStatement),
     BindingIdentifier,
     /// A name read as a value, such as `a` in `let b = a + 1;`.
     IdentifierReference,
@@ -159,6 +160,69 @@ pub struct VariableDeclaration {
     pub type_annotation: NodeIndex,
     /// Any expression.
     pub init: NodeIndex,
+}
+
+/// An assignment to a variable, which must be mutable. Assignments are statements, not
+/// expressions, so they produce no value.
+///
+/// ## Example
+/// ```skank
+/// a += 1;
+/// // <- target
+/// //^^ operator
+/// //   ^ value
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AssignmentStatement {
+    /// An `IdentifierReference`.
+    pub target: NodeIndex,
+    pub operator: AssignmentOperator,
+    /// Any expression.
+    pub value: NodeIndex,
+}
+
+/// The operator of an [`AssignmentStatement`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AssignmentOperator {
+    /// `=`
+    Assign,
+    /// `+=`
+    AddAssign,
+    /// `-=`
+    SubtractAssign,
+    /// `*=`
+    MultiplyAssign,
+    /// `/=`
+    DivideAssign,
+    /// `%=`
+    RemainderAssign,
+}
+
+impl AssignmentOperator {
+    /// The operator spelled by `kind`, which must be an assignment operator token.
+    pub fn from_token(kind: TokenKind) -> AssignmentOperator {
+        match kind {
+            TokenKind::Assign => AssignmentOperator::Assign,
+            TokenKind::PlusAssign => AssignmentOperator::AddAssign,
+            TokenKind::MinusAssign => AssignmentOperator::SubtractAssign,
+            TokenKind::StarAssign => AssignmentOperator::MultiplyAssign,
+            TokenKind::SlashAssign => AssignmentOperator::DivideAssign,
+            TokenKind::PercentAssign => AssignmentOperator::RemainderAssign,
+            _ => unreachable!("not an assignment operator: {kind:?}"),
+        }
+    }
+
+    /// The token that spells the operator.
+    pub fn to_token(self) -> TokenKind {
+        match self {
+            AssignmentOperator::Assign => TokenKind::Assign,
+            AssignmentOperator::AddAssign => TokenKind::PlusAssign,
+            AssignmentOperator::SubtractAssign => TokenKind::MinusAssign,
+            AssignmentOperator::MultiplyAssign => TokenKind::StarAssign,
+            AssignmentOperator::DivideAssign => TokenKind::SlashAssign,
+            AssignmentOperator::RemainderAssign => TokenKind::PercentAssign,
+        }
+    }
 }
 
 /// An infix operation on two operands. Every binary operator is left-associative.

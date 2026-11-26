@@ -1,0 +1,30 @@
+// every operator on a Float64
+let mut a = 1;
+a = 2;
+a += 3 * 4;
+a -= 1 - 10;
+a *= -2;
+a /= 4 / 8;
+a %= 7.5;
+
+// the value may read the target
+let mut b: Float64 = -7.5;
+b %= 2;
+b += a;
+b -= -b;
+b *= (b + 1) / 2;
+b = b % 3;
+
+// Bool
+let mut flag = true;
+flag = false;
+let mut other: Bool = flag;
+other = true;
+
+// names that a target reserves
+let mut self = 3;
+self %= 2;
+let mut fun = 1.5;
+fun /= self;
+let mut this: Bool = other;
+this = false;

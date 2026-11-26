@@ -4,6 +4,7 @@ use crate::ast::{Node, NodeIndex};
 impl Binder<'_, '_> {
     pub(super) fn bind_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::AssignmentStatement(statement) => self.bind_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => {
                 self.bind_variable_declaration(node, declaration);
             }

@@ -1,0 +1,80 @@
+error: Cannot find `z` in this scope
+  --> input.skank:10:1
+   |
+10 | z = 1;
+   | ^
+
+error: Cannot find `z` in this scope
+  --> input.skank:11:1
+   |
+11 | z -= q;
+   | ^
+
+error: Cannot find `q` in this scope
+  --> input.skank:11:6
+   |
+11 | z -= q;
+   |      ^
+
+error: Cannot find `u` in this scope
+  --> input.skank:14:13
+   |
+14 | let mut e = u;
+   |             ^
+
+error: Cannot assign to `a`, because it is not mutable
+ --> input.skank:2:1
+  |
+2 | a = 2;
+  | ^
+  = help: Declare the variable with `let mut`
+
+error: Cannot assign to `a`, because it is not mutable
+ --> input.skank:3:1
+  |
+3 | a += 1;
+  | ^
+  = help: Declare the variable with `let mut`
+
+error: Type `Bool` is not assignable to type `Float64`
+ --> input.skank:5:5
+  |
+5 | b = true;
+  |     ^^^^
+
+error: Operator `+=` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:6:1
+  |
+6 | b += true;
+  | ^^^^^^^^^
+
+error: Operator `+=` cannot be applied to types `Bool` and `Float64`
+ --> input.skank:8:1
+  |
+8 | c += 1;
+  | ^^^^^^
+
+error: Operator `%=` cannot be applied to types `Bool` and `Bool`
+ --> input.skank:9:1
+  |
+9 | c %= c;
+  | ^^^^^^
+
+error: Cannot assign to `d`, because it is not mutable
+  --> input.skank:13:1
+   |
+13 | d *= 1;
+   | ^
+   = help: Declare the variable with `let mut`
+
+error: Operator `*=` cannot be applied to types `Bool` and `Float64`
+  --> input.skank:13:1
+   |
+13 | d *= 1;
+   | ^^^^^^
+
+error: Operator `-` cannot be applied to type `Bool`
+  --> input.skank:17:6
+   |
+17 | b -= -c;
+   |      ^^

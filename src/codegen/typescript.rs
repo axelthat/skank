@@ -1,6 +1,6 @@
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
+    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 use crate::keyword::RESERVED_WORD;
 
@@ -30,6 +30,7 @@ struct TypeScript<'a, 'source> {
 impl TypeScript<'_, '_> {
     fn emit_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::AssignmentStatement(statement) => self.emit_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
             Node::Program(_)
             | Node::BindingIdentifier
@@ -61,6 +62,20 @@ impl TypeScript<'_, '_> {
         self.output.push_str(";\n");
     }
 
+    fn emit_assignment_statement(&mut self, statement: AssignmentStatement) {
+        self.emit_name(statement.target);
+        self.output.push_str(match statement.operator {
+            AssignmentOperator::Assign => " = ",
+            AssignmentOperator::AddAssign => " += ",
+            AssignmentOperator::SubtractAssign => " -= ",
+            AssignmentOperator::MultiplyAssign => " *= ",
+            AssignmentOperator::DivideAssign => " /= ",
+            AssignmentOperator::RemainderAssign => " %= ",
+        });
+        self.emit_expression(statement.value);
+        self.output.push_str(";\n");
+    }
+
     /// Emits the name at `node`. TypeScript has no way to escape a reserved word, so one is
     /// prefixed with the word no skank name may contain, which keeps it from colliding.
     fn emit_name(&mut self, node: NodeIndex) {
@@ -77,6 +92,7 @@ impl TypeScript<'_, '_> {
             Node::BoolType => self.output.push_str("boolean"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
@@ -105,6 +121,7 @@ impl TypeScript<'_, '_> {
             }
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType => unreachable!("not an expression: {node:?}"),

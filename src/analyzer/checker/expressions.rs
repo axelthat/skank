@@ -17,6 +17,7 @@ impl Checker<'_, '_> {
             }
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType => unreachable!("not an expression: {node:?}"),
@@ -56,7 +57,7 @@ impl Checker<'_, '_> {
             left_type.name(),
             right_type.name()
         );
-        self.report(node, message);
+        self.report(self.tree.span(node), message, None);
         Type::Error
     }
 
@@ -77,7 +78,7 @@ impl Checker<'_, '_> {
             "Operator `{operator}` cannot be applied to type `{}`",
             argument_type.name()
         );
-        self.report(node, message);
+        self.report(self.tree.span(node), message, None);
         Type::Error
     }
 }

@@ -10,6 +10,7 @@ impl Checker<'_, '_> {
             Node::BoolType => Type::Bool,
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral

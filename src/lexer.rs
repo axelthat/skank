@@ -97,17 +97,32 @@ impl<'source> Lexer<'source> {
         }
         match byte {
             b'0'..=b'9' => self.scan_number(),
-            b'+' => Ok(self.scan_punctuation(TokenKind::Plus)),
-            b'-' => Ok(self.scan_punctuation(TokenKind::Minus)),
-            b'*' => Ok(self.scan_punctuation(TokenKind::Star)),
-            // skip_trivia has already consumed `//`, so this is a lone slash
-            b'/' => Ok(self.scan_punctuation(TokenKind::Slash)),
-            b'%' => Ok(self.scan_punctuation(TokenKind::Percent)),
-            b'=' => Ok(self.scan_punctuation(TokenKind::Assign)),
-            b':' => Ok(self.scan_punctuation(TokenKind::Colon)),
-            b';' => Ok(self.scan_punctuation(TokenKind::Semicolon)),
-            b'(' => Ok(self.scan_punctuation(TokenKind::LeftParen)),
-            b')' => Ok(self.scan_punctuation(TokenKind::RightParen)),
+            b'+' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::PlusAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Plus, 1),
+            }),
+            b'-' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::MinusAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Minus, 1),
+            }),
+            b'*' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::StarAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Star, 1),
+            }),
+            // skip_trivia has already consumed `//`, so this is a slash or `/=`
+            b'/' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::SlashAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Slash, 1),
+            }),
+            b'%' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::PercentAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Percent, 1),
+            }),
+            b'=' => Ok(self.scan_punctuation(TokenKind::Assign, 1)),
+            b':' => Ok(self.scan_punctuation(TokenKind::Colon, 1)),
+            b';' => Ok(self.scan_punctuation(TokenKind::Semicolon, 1)),
+            b'(' => Ok(self.scan_punctuation(TokenKind::LeftParen, 1)),
+            b')' => Ok(self.scan_punctuation(TokenKind::RightParen, 1)),
             b'.' => Err(self.scan_dot()),
             _ => Err(self.scan_unexpected_character()),
         }
@@ -165,14 +180,16 @@ impl<'source> Lexer<'source> {
         Ok(self.token(kind, start))
     }
 
-    fn scan_punctuation(&mut self, kind: TokenKind) -> Token {
+    /// A token of `kind` covering the `length` bytes at the cursor, which must spell its
+    /// fixed text.
+    fn scan_punctuation(&mut self, kind: TokenKind, length: u32) -> Token {
         let start = self.cursor;
         debug_assert_eq!(
             kind.lexeme().map(str::as_bytes),
-            Some(&self.source[start as usize..start as usize + 1])
+            self.source.get(start as usize..(start + length) as usize)
         );
 
-        self.cursor += 1;
+        self.cursor += length;
         self.token(kind, start)
     }
 

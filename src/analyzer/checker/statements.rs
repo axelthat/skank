@@ -4,6 +4,7 @@ use crate::ast::{Node, NodeIndex};
 impl Checker<'_, '_> {
     pub(super) fn check_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::AssignmentStatement(statement) => self.check_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => {
                 self.check_variable_declaration(declaration);
             }

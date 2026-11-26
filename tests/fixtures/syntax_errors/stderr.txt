@@ -18,10 +18,10 @@ error: `let` is a reserved keyword and cannot be used as a name
   |     ^^^
   = help: Choose a different name
 
-error: Expected a statement, but found `g`
+error: Expected a statement, but found `1`
  --> input.skank:4:1
   |
-4 | g = 1;
+4 | 1;
   | ^
 
 error: Expected a type, but found `Foo`

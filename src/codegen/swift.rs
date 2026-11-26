@@ -1,6 +1,6 @@
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
+    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
 /// Generates top-level Swift code, meant to be compiled as `main.swift`.
@@ -26,6 +26,7 @@ struct Swift<'a, 'source> {
 impl Swift<'_, '_> {
     fn emit_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::AssignmentStatement(statement) => self.emit_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
             Node::Program(_)
             | Node::BindingIdentifier
@@ -54,6 +55,28 @@ impl Swift<'_, '_> {
         self.output.push('\n');
     }
 
+    fn emit_assignment_statement(&mut self, statement: AssignmentStatement) {
+        self.emit_name(statement.target);
+        let operator = match statement.operator {
+            AssignmentOperator::Assign => " = ",
+            AssignmentOperator::AddAssign => " += ",
+            AssignmentOperator::SubtractAssign => " -= ",
+            AssignmentOperator::MultiplyAssign => " *= ",
+            AssignmentOperator::DivideAssign => " /= ",
+            // Double has no `%=`, see emit_binary_expression.
+            AssignmentOperator::RemainderAssign => {
+                self.output
+                    .push_str(".formTruncatingRemainder(dividingBy: ");
+                self.emit_expression(statement.value);
+                self.output.push_str(")\n");
+                return;
+            }
+        };
+        self.output.push_str(operator);
+        self.emit_expression(statement.value);
+        self.output.push('\n');
+    }
+
     /// Emits the name at `node`, in backticks when Swift reserves it.
     fn emit_name(&mut self, node: NodeIndex) {
         let name = self.tree.text(node);
@@ -72,6 +95,7 @@ impl Swift<'_, '_> {
             Node::BoolType => self.output.push_str("Bool"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
@@ -103,6 +127,7 @@ impl Swift<'_, '_> {
             }
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType => unreachable!("not an expression: {node:?}"),

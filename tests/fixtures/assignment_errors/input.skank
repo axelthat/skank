@@ -1,0 +1,17 @@
+let a = 1;
+a = 2;
+a += 1;
+let mut b = 1;
+b = true;
+b += true;
+let mut c = true;
+c += 1;
+c %= c;
+z = 1;
+z -= q;
+let d = true;
+d *= 1;
+let mut e = u;
+e = true;
+e /= 1;
+b -= -c;

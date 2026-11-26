@@ -1,11 +1,11 @@
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
+    Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
-/// Generates a Kotlin program of top-level declarations. It always ends with an empty `main`,
-/// because the JVM cannot run a file without one. Running it loads the file's class, which
-/// initializes the declarations.
+/// Generates a Kotlin program whose statements all run inside `main`. Kotlin allows only
+/// declarations at the top level of a file, so a top-level statement such as an assignment
+/// has nowhere else to go, and the JVM cannot run a file without `main` anyway.
 pub(super) fn generate(tree: &Tree<'_>) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -14,15 +14,21 @@ pub(super) fn generate(tree: &Tree<'_>) -> String {
         tree,
         output: String::with_capacity(tree.source().len()),
     };
-    for &statement in tree.children(program.body) {
+    let body = tree.children(program.body);
+    if body.is_empty() {
+        generator.output.push_str("fun main() {}\n");
+        return generator.output;
+    }
+    generator.output.push_str("fun main() {\n");
+    for &statement in body {
+        generator.output.push_str(INDENT);
         generator.emit_statement(statement);
     }
-    if !generator.output.is_empty() {
-        generator.output.push('\n');
-    }
-    generator.output.push_str("fun main() {}\n");
+    generator.output.push_str("}\n");
     generator.output
 }
+
+const INDENT: &str = "    ";
 
 struct Kotlin<'a, 'source> {
     tree: &'a Tree<'source>,
@@ -32,6 +38,7 @@ struct Kotlin<'a, 'source> {
 impl Kotlin<'_, '_> {
     fn emit_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::AssignmentStatement(statement) => self.emit_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
             Node::Program(_)
             | Node::BindingIdentifier
@@ -47,11 +54,7 @@ impl Kotlin<'_, '_> {
         }
     }
 
-    // Every declaration is a top-level property. On the JVM each property gets a getter named
-    // after it, so `name` and `Name` would both get `getName()` and clash. `@JvmField` stores the
-    // property as a plain field with no getter.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
-        self.output.push_str("@JvmField ");
         self.output
             .push_str(if declaration.mutable { "var " } else { "val " });
         self.emit_name(declaration.binding);
@@ -61,6 +64,20 @@ impl Kotlin<'_, '_> {
         }
         self.output.push_str(" = ");
         self.emit_expression(declaration.init);
+        self.output.push('\n');
+    }
+
+    fn emit_assignment_statement(&mut self, statement: AssignmentStatement) {
+        self.emit_name(statement.target);
+        self.output.push_str(match statement.operator {
+            AssignmentOperator::Assign => " = ",
+            AssignmentOperator::AddAssign => " += ",
+            AssignmentOperator::SubtractAssign => " -= ",
+            AssignmentOperator::MultiplyAssign => " *= ",
+            AssignmentOperator::DivideAssign => " /= ",
+            AssignmentOperator::RemainderAssign => " %= ",
+        });
+        self.emit_expression(statement.value);
         self.output.push('\n');
     }
 
@@ -82,6 +99,7 @@ impl Kotlin<'_, '_> {
             Node::BoolType => self.output.push_str("Boolean"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
@@ -113,6 +131,7 @@ impl Kotlin<'_, '_> {
             }
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType => unreachable!("not an expression: {node:?}"),

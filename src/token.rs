@@ -8,6 +8,7 @@ impl Mask {
     /// operator, is stored in the bits from here up. See [`TokenKind::precedence`].
     const PRECEDENCE_SHIFT: u32 = 9;
     const PRECEDENCE_BITS: u32 = 0b1111;
+    const IS_ASSIGNMENT_OPERATOR: u32 = 1 << 13;
 }
 
 /// Binding strengths of operators, from loosest to tightest, ordered as in Rust.
@@ -24,8 +25,10 @@ impl Precedence {
     pub const UNARY: u8 = 3;
 }
 
-// Every precedence must fit in the bits reserved for it.
+// Every precedence must fit in the bits reserved for it, below the next mask bit.
 const _: () = assert!(Precedence::UNARY as u32 <= Mask::PRECEDENCE_BITS);
+const _: () =
+    assert!(Mask::PRECEDENCE_BITS << Mask::PRECEDENCE_SHIFT < Mask::IS_ASSIGNMENT_OPERATOR);
 
 /// The kind of a token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,21 +66,39 @@ pub enum TokenKind {
     /// `%`.
     Percent = 14 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
 
+    // assignment operators
+    /// `=`.
+    Assign = 15 | Mask::IS_ASSIGNMENT_OPERATOR,
+    /// `+=`.
+    PlusAssign = 16 | Mask::IS_ASSIGNMENT_OPERATOR,
+    /// `-=`.
+    MinusAssign = 17 | Mask::IS_ASSIGNMENT_OPERATOR,
+    /// `*=`.
+    StarAssign = 18 | Mask::IS_ASSIGNMENT_OPERATOR,
+    /// `/=`.
+    SlashAssign = 19 | Mask::IS_ASSIGNMENT_OPERATOR,
+    /// `%=`.
+    PercentAssign = 20 | Mask::IS_ASSIGNMENT_OPERATOR,
+
     // punctuation
-    Assign = 15,
-    Colon = 16,
-    Semicolon = 17,
-    LeftParen = 18,
-    RightParen = 19,
+    Colon = 21,
+    Semicolon = 22,
+    LeftParen = 23,
+    RightParen = 24,
 
     /// The end of the source text.
-    Eof = 20,
+    Eof = 25,
 }
 
 impl TokenKind {
     /// Whether the token is a reserved keyword, which can never be used as an identifier.
     pub const fn is_keyword(self) -> bool {
         (self as u32) & Mask::IS_KEYWORD != 0
+    }
+
+    /// Whether the token is `=` or a compound assignment operator such as `+=`.
+    pub const fn is_assignment_operator(self) -> bool {
+        (self as u32) & Mask::IS_ASSIGNMENT_OPERATOR != 0
     }
 
     /// The precedence of the token as a binary operator, or zero when it is not one.
@@ -103,6 +124,11 @@ impl TokenKind {
             TokenKind::Percent => Some("%"),
 
             TokenKind::Assign => Some("="),
+            TokenKind::PlusAssign => Some("+="),
+            TokenKind::MinusAssign => Some("-="),
+            TokenKind::StarAssign => Some("*="),
+            TokenKind::SlashAssign => Some("/="),
+            TokenKind::PercentAssign => Some("%="),
             TokenKind::Colon => Some(":"),
             TokenKind::Semicolon => Some(";"),
             TokenKind::LeftParen => Some("("),

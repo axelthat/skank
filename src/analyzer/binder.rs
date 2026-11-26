@@ -1,3 +1,4 @@
+mod assignments;
 mod expressions;
 mod statements;
 mod variables;

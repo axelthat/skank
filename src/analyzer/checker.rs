@@ -1,3 +1,4 @@
+mod assignments;
 mod expressions;
 mod statements;
 mod types;
@@ -5,6 +6,7 @@ mod variables;
 
 use super::semantic::{Semantic, Type};
 use crate::ast::{Diagnostic, Node, NodeIndex, Tree};
+use crate::token::Span;
 
 /// The second analysis pass. Computes the type of every symbol the binder created and reports
 /// values whose type does not fit where they are used.
@@ -43,17 +45,15 @@ impl<'a, 'source> Checker<'a, 'source> {
                 source_type.name(),
                 target_type.name()
             );
-            self.report(node, message);
+            self.report(self.tree.span(node), message, None);
         }
     }
 
-    /// Reports an error spanning the node at `node`.
-    fn report(&mut self, node: NodeIndex, message: String) {
-        let span = self.tree.span(node);
+    fn report(&mut self, span: Span, message: String, help: Option<&'static str>) {
         self.tree.diagnostics.push(Diagnostic {
             message,
             span,
-            help: None,
+            help,
         });
     }
 }

@@ -17,6 +17,7 @@ impl Binder<'_, '_> {
             Node::IntegerLiteral | Node::FloatLiteral | Node::BooleanLiteral => {}
             Node::Program(_)
             | Node::VariableDeclaration(_)
+            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType => unreachable!("not an expression: {node:?}"),
