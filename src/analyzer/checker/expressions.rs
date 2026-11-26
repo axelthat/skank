@@ -64,6 +64,9 @@ impl Checker<'_, '_> {
     /// The type a binary operation produces, given the types of its operands:
     ///
     /// - `+`, `-`, `*`, `/` and `%` take two Float64 and produce a Float64.
+    /// - `+` also takes two String and produces their concatenation, a String. A String and a
+    ///   value of another type are not concatenated, because interpolation converts the value
+    ///   to text explicitly.
     /// - `<`, `>`, `<=` and `>=` take two Float64 and produce a Bool. Bool has no order,
     ///   because Swift's `Bool` has no `<`.
     /// - `==` and `!=` take two operands of the same type and produce a Bool. Strings are equal
@@ -82,7 +85,9 @@ impl Checker<'_, '_> {
 
         let both_float64 = left_type == Type::Float64 && right_type == Type::Float64;
         let both_bool = left_type == Type::Bool && right_type == Type::Bool;
+        let both_string = left_type == Type::String && right_type == Type::String;
         let result_type = match expression.operator {
+            BinaryOperator::Add if both_string => Some(Type::String),
             BinaryOperator::Add
             | BinaryOperator::Subtract
             | BinaryOperator::Multiply

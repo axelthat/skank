@@ -5,7 +5,8 @@ use crate::token::Span;
 
 impl Checker<'_, '_> {
     /// Checks that the assigned variable is mutable and that the value fits it. A compound
-    /// assignment such as `+=` takes two Float64 operands, as its arithmetic operator does.
+    /// assignment such as `+=` takes two Float64 operands, as its arithmetic operator does, and
+    /// `+=` also takes two String operands, as `+` does.
     pub(super) fn check_assignment_statement(&mut self, statement: AssignmentStatement) {
         let value_type = self.check_expression(statement.value);
 
@@ -37,6 +38,12 @@ impl Checker<'_, '_> {
             return;
         }
         if target_type == Type::Float64 && value_type == Type::Float64 {
+            return;
+        }
+        if statement.operator == AssignmentOperator::AddAssign
+            && target_type == Type::String
+            && value_type == Type::String
+        {
             return;
         }
         let operator = statement.operator.to_token().lexeme();
