@@ -1,4 +1,4 @@
-use crate::token::Span;
+use crate::token::{Span, TokenKind};
 
 /// A parsed source file. Nodes refer to each other by [`NodeIndex`], and node text is read
 /// from the source through each node's span.
@@ -123,6 +123,9 @@ pub enum Node {
     Float64Type,
     IntegerLiteral,
     FloatLiteral,
+    BinaryExpression(BinaryExpression),
+    UnaryExpression(UnaryExpression),
+    ParenthesizedExpression(ParenthesizedExpression),
 }
 
 /// The root of a tree.
@@ -151,4 +154,97 @@ pub struct VariableDeclaration {
     pub type_annotation: NodeIndex,
     /// Any expression.
     pub init: NodeIndex,
+}
+
+/// An infix operation on two operands. Every binary operator is left-associative.
+///
+/// ## Example
+/// ```skank
+/// let a = 1 + 2 * 3;
+/// //      ^ left
+/// //        ^ operator
+/// //          ^^^^^ right
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BinaryExpression {
+    /// Any expression.
+    pub left: NodeIndex,
+    /// Any expression.
+    pub right: NodeIndex,
+    pub operator: BinaryOperator,
+}
+
+/// The operator of a [`BinaryExpression`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BinaryOperator {
+    /// `+`
+    Add,
+    /// `-`
+    Subtract,
+    /// `*`
+    Multiply,
+    /// `/`
+    Divide,
+    /// `%`, the remainder of a division truncated toward zero, which has the sign of `left`.
+    Remainder,
+}
+
+impl BinaryOperator {
+    /// The operator spelled by `kind`, which must be a binary operator token.
+    pub fn from_token(kind: TokenKind) -> BinaryOperator {
+        match kind {
+            TokenKind::Plus => BinaryOperator::Add,
+            TokenKind::Minus => BinaryOperator::Subtract,
+            TokenKind::Star => BinaryOperator::Multiply,
+            TokenKind::Slash => BinaryOperator::Divide,
+            TokenKind::Percent => BinaryOperator::Remainder,
+            _ => unreachable!("not a binary operator: {kind:?}"),
+        }
+    }
+}
+
+/// A prefix operation on one operand.
+///
+/// ## Example
+/// ```skank
+/// let a = -1;
+/// //      ^ operator
+/// //       ^ argument
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnaryExpression {
+    /// Any expression.
+    pub argument: NodeIndex,
+    pub operator: UnaryOperator,
+}
+
+/// The operator of a [`UnaryExpression`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnaryOperator {
+    /// `-`
+    Negate,
+}
+
+impl UnaryOperator {
+    /// The operator spelled by `kind`, which must be a prefix operator token.
+    pub fn from_token(kind: TokenKind) -> UnaryOperator {
+        match kind {
+            TokenKind::Minus => UnaryOperator::Negate,
+            _ => unreachable!("not a unary operator: {kind:?}"),
+        }
+    }
+}
+
+/// An expression wrapped in parentheses. It is kept in the tree so that spans cover the
+/// parentheses, but grouping is already encoded by the tree's shape.
+///
+/// ## Example
+/// ```skank
+/// let a = (1 + 2) * 3;
+/// //       ^^^^^ expression
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ParenthesizedExpression {
+    /// Any expression.
+    pub expression: NodeIndex,
 }

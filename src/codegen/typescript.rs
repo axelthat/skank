@@ -1,4 +1,7 @@
-use crate::ast::{Node, NodeIndex, Tree, VariableDeclaration};
+use crate::ast::{
+    BinaryExpression, BinaryOperator, Node, NodeIndex, Tree, UnaryExpression, UnaryOperator,
+    VariableDeclaration,
+};
 use crate::keyword::RESERVED_WORD;
 
 /// Generates a TypeScript module. It always ends with `export {};`, which makes TypeScript
@@ -32,7 +35,10 @@ impl TypeScript<'_, '_> {
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::IntegerLiteral
-            | Node::FloatLiteral => unreachable!("not a statement: {node:?}"),
+            | Node::FloatLiteral
+            | Node::BinaryExpression(_)
+            | Node::UnaryExpression(_)
+            | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
         }
     }
 
@@ -69,7 +75,10 @@ impl TypeScript<'_, '_> {
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::IntegerLiteral
-            | Node::FloatLiteral => unreachable!("not a type: {node:?}"),
+            | Node::FloatLiteral
+            | Node::BinaryExpression(_)
+            | Node::UnaryExpression(_)
+            | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
         }
     }
 
@@ -79,11 +88,52 @@ impl TypeScript<'_, '_> {
             Node::IntegerLiteral | Node::FloatLiteral => {
                 self.output.push_str(self.tree.text(node));
             }
+            Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
+            Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
+            // the tree's shape already holds the grouping, see super::operand
+            Node::ParenthesizedExpression(expression) => {
+                self.emit_expression(expression.expression)
+            }
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::Float64Type => unreachable!("not an expression: {node:?}"),
         }
+    }
+
+    fn emit_binary_expression(&mut self, expression: BinaryExpression) {
+        self.emit_operand(expression.left);
+        self.output.push_str(match expression.operator {
+            BinaryOperator::Add => " + ",
+            BinaryOperator::Subtract => " - ",
+            BinaryOperator::Multiply => " * ",
+            BinaryOperator::Divide => " / ",
+            // the remainder with the sign of the dividend, as in Rust
+            BinaryOperator::Remainder => " % ",
+        });
+        self.emit_operand(expression.right);
+    }
+
+    /// Emits the operand of an operation, wrapped in parentheses when it is an operation
+    /// itself, see [`super::operand`].
+    fn emit_operand(&mut self, node: NodeIndex) {
+        let (node, parenthesize) = super::operand(self.tree, node);
+        if parenthesize {
+            self.output.push('(');
+            self.emit_expression(node);
+            self.output.push(')');
+        } else {
+            self.emit_expression(node);
+        }
+    }
+
+    fn emit_unary_expression(&mut self, expression: UnaryExpression) {
+        // A nested negation is parenthesized by emit_operand, so `- -1` never becomes `--1`,
+        // which Kotlin and TypeScript read as a decrement and Swift rejects as `- -1`.
+        self.output.push_str(match expression.operator {
+            UnaryOperator::Negate => "-",
+        });
+        self.emit_operand(expression.argument);
     }
 }
 

@@ -97,9 +97,17 @@ impl<'source> Lexer<'source> {
         }
         match byte {
             b'0'..=b'9' => self.scan_number(),
+            b'+' => Ok(self.scan_punctuation(TokenKind::Plus)),
+            b'-' => Ok(self.scan_punctuation(TokenKind::Minus)),
+            b'*' => Ok(self.scan_punctuation(TokenKind::Star)),
+            // skip_trivia has already consumed `//`, so this is a lone slash
+            b'/' => Ok(self.scan_punctuation(TokenKind::Slash)),
+            b'%' => Ok(self.scan_punctuation(TokenKind::Percent)),
             b'=' => Ok(self.scan_punctuation(TokenKind::Assign)),
             b':' => Ok(self.scan_punctuation(TokenKind::Colon)),
             b';' => Ok(self.scan_punctuation(TokenKind::Semicolon)),
+            b'(' => Ok(self.scan_punctuation(TokenKind::LeftParen)),
+            b')' => Ok(self.scan_punctuation(TokenKind::RightParen)),
             b'.' => Err(self.scan_dot()),
             _ => Err(self.scan_unexpected_character()),
         }

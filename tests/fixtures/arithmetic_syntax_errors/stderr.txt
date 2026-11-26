@@ -1,0 +1,53 @@
+error: Expected an expression, but found `;`
+ --> input.skank:1:12
+  |
+1 | let a = 1 +;
+  |            ^
+
+error: Expected `)`, but found `;`
+ --> input.skank:2:15
+  |
+2 | let b = (1 + 2;
+  |               ^
+
+error: Expected an expression, but found `*`
+ --> input.skank:3:9
+  |
+3 | let c = * 1;
+  |         ^
+
+error: Expected an expression, but found `)`
+ --> input.skank:4:9
+  |
+4 | let d = );
+  |         ^
+
+error: Expected `;`, but found `2`
+ --> input.skank:5:11
+  |
+5 | let e = 1 2;
+  |           ^
+
+error: Expected an expression, but found `;`
+ --> input.skank:6:10
+  |
+6 | let f = -;
+  |          ^
+
+error: Expected an expression, but found `)`
+ --> input.skank:7:10
+  |
+7 | let g = ();
+  |          ^
+
+error: Expected `)`, but found `;`
+ --> input.skank:8:19
+  |
+8 | let h = 1 + (2 * 3;
+  |                   ^
+
+error: Expected an expression, but found end of file
+ --> input.skank:9:12
+  |
+9 | let i = 1 -
+  |            ^

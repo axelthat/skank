@@ -11,7 +11,10 @@ impl Checker<'_, '_> {
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::IntegerLiteral
-            | Node::FloatLiteral => unreachable!("not a type: {node:?}"),
+            | Node::FloatLiteral
+            | Node::BinaryExpression(_)
+            | Node::UnaryExpression(_)
+            | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
         }
     }
 }

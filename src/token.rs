@@ -4,7 +4,28 @@ struct Mask;
 
 impl Mask {
     const IS_KEYWORD: u32 = 1 << 8;
+    /// The binary operator precedence of a token, zero for any token that is not a binary
+    /// operator, is stored in the bits from here up. See [`TokenKind::precedence`].
+    const PRECEDENCE_SHIFT: u32 = 9;
+    const PRECEDENCE_BITS: u32 = 0b1111;
 }
+
+/// Binding strengths of operators, from loosest to tightest, ordered as in Rust.
+pub struct Precedence;
+
+impl Precedence {
+    /// Below every operator, so parsing at this precedence accepts any expression.
+    pub const LOWEST: u8 = 0;
+    /// `+` and `-`.
+    pub const ADDITIVE: u8 = 1;
+    /// `*`, `/` and `%`.
+    pub const MULTIPLICATIVE: u8 = 2;
+    /// Prefix `-`, whose operand can only be another prefix expression or a primary one.
+    pub const UNARY: u8 = 3;
+}
+
+// Every precedence must fit in the bits reserved for it.
+const _: () = assert!(Precedence::UNARY as u32 <= Mask::PRECEDENCE_BITS);
 
 /// The kind of a token.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,19 +48,38 @@ pub enum TokenKind {
     // type keywords
     Float64 = 6 | Mask::IS_KEYWORD,
 
+    // operators
+    /// `+`.
+    Plus = 7 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `-`, which is also the prefix negation operator.
+    Minus = 8 | ((Precedence::ADDITIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `*`.
+    Star = 9 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `/`.
+    Slash = 10 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+    /// `%`.
+    Percent = 11 | ((Precedence::MULTIPLICATIVE as u32) << Mask::PRECEDENCE_SHIFT),
+
     // punctuation
-    Assign = 7,
-    Colon = 8,
-    Semicolon = 9,
+    Assign = 12,
+    Colon = 13,
+    Semicolon = 14,
+    LeftParen = 15,
+    RightParen = 16,
 
     /// The end of the source text.
-    Eof = 10,
+    Eof = 17,
 }
 
 impl TokenKind {
     /// Whether the token is a reserved keyword, which can never be used as an identifier.
     pub const fn is_keyword(self) -> bool {
         (self as u32) & Mask::IS_KEYWORD != 0
+    }
+
+    /// The precedence of the token as a binary operator, or zero when it is not one.
+    pub const fn precedence(self) -> u8 {
+        ((self as u32 >> Mask::PRECEDENCE_SHIFT) & Mask::PRECEDENCE_BITS) as u8
     }
 
     /// The fixed source text of this token kind, or `None` for kinds whose text varies.
@@ -50,9 +90,17 @@ impl TokenKind {
 
             TokenKind::Float64 => Some("Float64"),
 
+            TokenKind::Plus => Some("+"),
+            TokenKind::Minus => Some("-"),
+            TokenKind::Star => Some("*"),
+            TokenKind::Slash => Some("/"),
+            TokenKind::Percent => Some("%"),
+
             TokenKind::Assign => Some("="),
             TokenKind::Colon => Some(":"),
             TokenKind::Semicolon => Some(";"),
+            TokenKind::LeftParen => Some("("),
+            TokenKind::RightParen => Some(")"),
 
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral

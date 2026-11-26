@@ -2,7 +2,7 @@ mod kotlin;
 mod swift;
 mod typescript;
 
-use crate::ast::Tree;
+use crate::ast::{Node, NodeIndex, Tree};
 
 /// A language that skank compiles to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,4 +45,22 @@ pub fn generate(tree: &Tree<'_>, target: Target) -> String {
         Target::Kotlin => kotlin::generate(tree),
         Target::TypeScript => typescript::generate(tree),
     }
+}
+
+/// The operand at `node`, with any parentheses written around it in the source removed, and
+/// whether it must be wrapped in parentheses when emitted.
+///
+/// The targets disagree on precedence: Swift ranks `<<` above `*`, and Kotlin has no bitwise
+/// operators, only infix functions that share one precedence level. So instead of relying on
+/// any target's precedence, every operand that is itself an operation is wrapped in
+/// parentheses, which spells out the grouping of the skank tree. Literals are never wrapped.
+fn operand(tree: &Tree<'_>, mut node: NodeIndex) -> (NodeIndex, bool) {
+    while let Node::ParenthesizedExpression(expression) = *tree.node(node) {
+        node = expression.expression;
+    }
+    let is_operation = matches!(
+        tree.node(node),
+        Node::BinaryExpression(_) | Node::UnaryExpression(_)
+    );
+    (node, is_operation)
 }
