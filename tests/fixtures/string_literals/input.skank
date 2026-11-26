@@ -1,0 +1,31 @@
+// every escape
+let escapes = "\n\r\t\"\\";
+let scalars = "\u{0} \u{41} \u{e9} \u{FFFF} \u{10FFFF} \u{1F600} \u{00000041}";
+let empty = "";
+
+// characters written as themselves, including the line and paragraph separators and NEL
+let raw = "café 😀 日本     ";
+
+// `$` starts a string template in Kotlin, but not when it comes from an escape
+let dollar = "$escapes ${empty} $ \\$ \u{24}escapes";
+
+// annotations and reassignment
+let annotated: String = "a";
+let mut changing: String = "b";
+changing = annotated;
+changing = ("c");
+
+// strings are equal when their Unicode scalars are, so a precomposed `é` differs from `e`
+// followed by a combining accent, although Swift's own `==` calls them equal
+let precomposed = "\u{E9}";
+let decomposed = "e\u{301}";
+let canonical = precomposed == decomposed;
+let literals = "a" == "a";
+let literals_differ = "a" != "b";
+let parenthesized = ("a") == (annotated);
+let negated = !(precomposed != decomposed);
+let combined = canonical || literals && literals_differ;
+let compared = (precomposed == decomposed) == false;
+
+// a name that is a type in a target
+let string = "s";

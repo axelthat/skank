@@ -102,6 +102,7 @@ pub enum Type {
     Error,
     Float64,
     Bool,
+    String,
 }
 
 impl Type {
@@ -112,6 +113,7 @@ impl Type {
             Type::Error => "error",
             Type::Float64 => "Float64",
             Type::Bool => "Bool",
+            Type::String => "String",
         }
     }
 }

@@ -1,15 +1,17 @@
+use crate::analyzer::{Semantic, Type};
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
     Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
 /// Generates top-level Swift code, meant to be compiled as `main.swift`.
-pub(super) fn generate(tree: &Tree<'_>) -> String {
+pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
     };
     let mut generator = Swift {
         tree,
+        semantic,
         output: String::with_capacity(tree.source().len()),
     };
     for &statement in tree.children(program.body) {
@@ -20,6 +22,7 @@ pub(super) fn generate(tree: &Tree<'_>) -> String {
 
 struct Swift<'a, 'source> {
     tree: &'a Tree<'source>,
+    semantic: &'a Semantic,
     output: String,
 }
 
@@ -33,9 +36,11 @@ impl Swift<'_, '_> {
             | Node::IdentifierReference
             | Node::Float64Type
             | Node::BoolType
+            | Node::StringType
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -93,6 +98,7 @@ impl Swift<'_, '_> {
         match *self.tree.node(node) {
             Node::Float64Type => self.output.push_str("Double"),
             Node::BoolType => self.output.push_str("Bool"),
+            Node::StringType => self.output.push_str("String"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentStatement(_)
@@ -101,6 +107,7 @@ impl Swift<'_, '_> {
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
@@ -119,6 +126,9 @@ impl Swift<'_, '_> {
             Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
+            // Swift has every skank escape, with the same meaning and the same limits on
+            // `\u{...}`, so a literal is copied as written.
+            Node::StringLiteral => self.output.push_str(self.tree.text(node)),
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -130,7 +140,8 @@ impl Swift<'_, '_> {
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
-            | Node::BoolType => unreachable!("not an expression: {node:?}"),
+            | Node::BoolType
+            | Node::StringType => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -149,6 +160,10 @@ impl Swift<'_, '_> {
                 self.output.push(')');
                 return;
             }
+            BinaryOperator::Equal | BinaryOperator::NotEqual if self.is_string(expression.left) => {
+                self.emit_string_equality(expression);
+                return;
+            }
             BinaryOperator::Equal => "==",
             BinaryOperator::NotEqual => "!=",
             BinaryOperator::LessThan => "<",
@@ -163,6 +178,33 @@ impl Swift<'_, '_> {
         self.output.push_str(operator);
         self.output.push(' ');
         self.emit_operand(expression.right);
+    }
+
+    /// Emits `==` or `!=` between two strings as a comparison of their Unicode scalars. Swift's
+    /// own `==` on strings also holds for canonically equivalent ones, such as `"\u{E9}"` and
+    /// `"e\u{301}"`, which Kotlin and TypeScript tell apart, as skank does.
+    fn emit_string_equality(&mut self, expression: BinaryExpression) {
+        if expression.operator == BinaryOperator::NotEqual {
+            self.output.push('!');
+        }
+        self.emit_operand(expression.left);
+        self.output.push_str(".unicodeScalars.elementsEqual(");
+        self.emit_expression(expression.right);
+        self.output.push_str(".unicodeScalars)");
+    }
+
+    /// Whether the expression at `node` is a String. Only literals and variables can be, as no
+    /// operation produces a String.
+    fn is_string(&self, node: NodeIndex) -> bool {
+        let (node, _) = super::operand(self.tree, node);
+        match *self.tree.node(node) {
+            Node::StringLiteral => true,
+            Node::IdentifierReference => {
+                let symbol = self.semantic.node_symbol(node);
+                self.semantic.symbol_type(symbol) == Type::String
+            }
+            _ => false,
+        }
     }
 
     /// Emits the operand of an operation, wrapped in parentheses when it is an operation

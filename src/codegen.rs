@@ -42,7 +42,7 @@ pub fn generate(tree: &Tree<'_>, semantic: &Semantic, target: Target) -> String 
     debug_assert!(tree.diagnostics.is_empty());
 
     match target {
-        Target::Swift => swift::generate(tree),
+        Target::Swift => swift::generate(tree, semantic),
         Target::Kotlin => kotlin::generate(tree),
         Target::TypeScript => typescript::generate(tree, semantic),
     }

@@ -29,6 +29,16 @@ pub enum LexicalErrorKind {
     IdentifierAfterNumericLiteral,
     /// An identifier containing the reserved word, such as `mySkank`.
     ReservedWord,
+    /// A string literal with no closing quote before the end of its line or of the file.
+    UnterminatedString,
+    /// A backslash in a string literal that starts no escape sequence, such as `\q`.
+    InvalidEscape,
+    /// A `\u` escape not followed by 1 to 8 hexadecimal digits in braces, such as `\u41`.
+    MalformedUnicodeEscape,
+    /// A `\u{...}` escape whose value is above `10FFFF` or a surrogate, such as `\u{D800}`.
+    InvalidUnicodeScalar,
+    /// A raw ASCII control character in a string literal, tab included, which Swift rejects.
+    ControlCharacterInString,
 }
 
 impl LexicalErrorKind {
@@ -47,6 +57,15 @@ impl LexicalErrorKind {
                 "Identifier cannot immediately follow a numeric literal"
             }
             LexicalErrorKind::ReservedWord => "Identifier cannot contain the reserved word `skank`",
+            LexicalErrorKind::UnterminatedString => "Unterminated string literal",
+            LexicalErrorKind::InvalidEscape => "Invalid escape sequence in string literal",
+            LexicalErrorKind::MalformedUnicodeEscape => "Malformed Unicode escape sequence",
+            LexicalErrorKind::InvalidUnicodeScalar => {
+                "Unicode escape sequence is not a valid Unicode scalar value"
+            }
+            LexicalErrorKind::ControlCharacterInString => {
+                "String literal cannot contain a control character"
+            }
         }
     }
 
@@ -66,6 +85,19 @@ impl LexicalErrorKind {
             }
             LexicalErrorKind::ReservedWord => {
                 "Choose a name that does not contain `skank` in any letter case"
+            }
+            LexicalErrorKind::UnterminatedString => "Add a closing `\"` before the end of the line",
+            LexicalErrorKind::InvalidEscape => {
+                "Use `\\n`, `\\r`, `\\t`, `\\\"`, `\\\\` or `\\u{...}`"
+            }
+            LexicalErrorKind::MalformedUnicodeEscape => {
+                "Write 1 to 8 hexadecimal digits between braces, such as `\\u{1F600}`"
+            }
+            LexicalErrorKind::InvalidUnicodeScalar => {
+                "Use a value up to `10FFFF` outside the surrogates `D800` to `DFFF`"
+            }
+            LexicalErrorKind::ControlCharacterInString => {
+                "Write it as an escape sequence, such as `\\t` or `\\u{7}`"
             }
         }
     }
@@ -97,6 +129,7 @@ impl<'source> Lexer<'source> {
         }
         match byte {
             b'0'..=b'9' => self.scan_number(),
+            b'"' => self.scan_string(),
             b'+' => Ok(match self.peek(1) {
                 b'=' => self.scan_punctuation(TokenKind::PlusAssign, 2),
                 _ => self.scan_punctuation(TokenKind::Plus, 1),
@@ -163,14 +196,10 @@ impl<'source> Lexer<'source> {
         let kind = keyword::lookup(word);
         // No keyword contains the reserved word, which the keyword table asserts.
         if kind == TokenKind::Identifier && keyword::contains_reserved_word(word) {
-            return Err(self.reserved_word_error(start));
+            std::hint::cold_path();
+            return Err(self.error(LexicalErrorKind::ReservedWord, start));
         }
         Ok(self.token(kind, start))
-    }
-
-    #[cold]
-    fn reserved_word_error(&self, start: u32) -> LexicalError {
-        self.error(LexicalErrorKind::ReservedWord, start)
     }
 
     fn scan_number(&mut self) -> Result<Token, LexicalError> {
@@ -202,6 +231,108 @@ impl<'source> Lexer<'source> {
         }
 
         Ok(self.token(kind, start))
+    }
+
+    /// Scans a string literal up to its closing quote. Escapes are validated but not decoded,
+    /// so the token is only a span.
+    ///
+    /// After a malformed escape or character the scan goes on to the closing quote, so the rest
+    /// of the literal is not lexed as code, and the first such error is returned with its own
+    /// span. A missing closing quote outranks it, because it is the actual cause then.
+    fn scan_string(&mut self) -> Result<Token, LexicalError> {
+        let start = self.cursor;
+        self.cursor += 1;
+        let mut first_error: Option<LexicalError> = None;
+
+        loop {
+            while STRING_PLAIN[self.peek(0) as usize] {
+                self.cursor += 1;
+            }
+            // peek returns zero at the end of the source, so a NUL byte may be the end too
+            let Some(&byte) = self.source.get(self.cursor as usize) else {
+                break;
+            };
+            match byte {
+                b'"' => {
+                    self.cursor += 1;
+                    return match first_error {
+                        Some(error) => Err(error),
+                        None => Ok(self.token(TokenKind::StringLiteral, start)),
+                    };
+                }
+                b'\n' | b'\r' => break,
+                b'\\' => {
+                    if let Err(error) = self.scan_escape() {
+                        first_error.get_or_insert(error);
+                    }
+                }
+                // STRING_PLAIN leaves only control characters for this arm
+                _ => {
+                    let error_start = self.cursor;
+                    self.cursor += 1;
+                    let error = self.error(LexicalErrorKind::ControlCharacterInString, error_start);
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+
+        std::hint::cold_path();
+        Err(self.error(LexicalErrorKind::UnterminatedString, start))
+    }
+
+    /// Scans the escape sequence at the cursor, which is on its backslash, and moves past it
+    /// even when it is malformed.
+    fn scan_escape(&mut self) -> Result<(), LexicalError> {
+        let start = self.cursor;
+        self.cursor += 1;
+        match self.source.get(self.cursor as usize) {
+            Some(b'n' | b'r' | b't' | b'"' | b'\\') => {
+                self.cursor += 1;
+                Ok(())
+            }
+            Some(b'u') => {
+                self.cursor += 1;
+                self.scan_unicode_escape(start)
+            }
+            // A line break or the end of the source leaves the literal unterminated, which
+            // scan_string reports instead.
+            None | Some(b'\n' | b'\r') => Ok(()),
+            Some(&lead) => {
+                self.cursor += utf8_width(lead);
+                Err(self.error(LexicalErrorKind::InvalidEscape, start))
+            }
+        }
+    }
+
+    /// Scans the `{...}` of a `\u{...}` escape, which must hold 1 to 8 hexadecimal digits that
+    /// spell a Unicode scalar value, as in Swift. `start` is the escape's backslash, and the
+    /// cursor is past its `u`.
+    fn scan_unicode_escape(&mut self, start: u32) -> Result<(), LexicalError> {
+        if self.peek(0) != b'{' {
+            return Err(self.error(LexicalErrorKind::MalformedUnicodeEscape, start));
+        }
+        self.cursor += 1;
+
+        let digits_start = self.cursor;
+        let mut value: u32 = 0;
+        while let Some(digit) = (self.peek(0) as char).to_digit(16) {
+            // Past eight digits the escape is malformed anyway, so losing high bits is harmless.
+            value = (value << 4) | digit;
+            self.cursor += 1;
+        }
+        let digit_count = self.cursor - digits_start;
+
+        if self.peek(0) != b'}' {
+            return Err(self.error(LexicalErrorKind::MalformedUnicodeEscape, start));
+        }
+        self.cursor += 1;
+        if digit_count == 0 || digit_count > 8 {
+            return Err(self.error(LexicalErrorKind::MalformedUnicodeEscape, start));
+        }
+        if char::from_u32(value).is_none() {
+            return Err(self.error(LexicalErrorKind::InvalidUnicodeScalar, start));
+        }
+        Ok(())
     }
 
     /// A token of `kind` covering the `length` bytes at the cursor, which must spell its
@@ -238,14 +369,7 @@ impl<'source> Lexer<'source> {
             "cursor inside a UTF-8 sequence"
         );
 
-        // The source is valid UTF-8 because Lexer::new takes a str, so the lead byte gives
-        // the width of the character, and the span never splits it.
-        self.cursor += match lead {
-            0x00..0x80 => 1,
-            0xC0..0xE0 => 2,
-            0xE0..0xF0 => 3,
-            _ => 4,
-        };
+        self.cursor += utf8_width(lead);
         self.error(LexicalErrorKind::UnexpectedCharacter, start)
     }
 
@@ -308,6 +432,35 @@ impl<'source> Lexer<'source> {
     }
 }
 
+/// The width in bytes of the UTF-8 character whose first byte is `lead`. The source is valid
+/// UTF-8 because [`Lexer::new`] takes a str, so a span ending after this many bytes never splits
+/// a character.
+const fn utf8_width(lead: u8) -> u32 {
+    debug_assert!(
+        !(lead >= 0x80 && lead < 0xC0),
+        "not the first byte of a character"
+    );
+    match lead {
+        0x00..0x80 => 1,
+        0xC0..0xE0 => 2,
+        0xE0..0xF0 => 3,
+        _ => 4,
+    }
+}
+
+/// The bytes a string literal holds as written: anything but the closing quote, a backslash,
+/// and ASCII control characters, line breaks included. Bytes of multi-byte characters are plain.
+const STRING_PLAIN: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        let character = byte as u8;
+        table[byte] = !(character.is_ascii_control() || character == b'"' || character == b'\\');
+        byte += 1;
+    }
+    table
+};
+
 const IDENTIFIER_START: [bool; 256] = {
     let mut table = [false; 256];
     let mut byte = 0;
@@ -333,3 +486,4 @@ const IDENTIFIER_CONTINUE: [bool; 256] = {
 // peek returns zero past the end of the source, so zero must start and continue nothing.
 const _: () = assert!(!IDENTIFIER_START[0]);
 const _: () = assert!(!IDENTIFIER_CONTINUE[0]);
+const _: () = assert!(!STRING_PLAIN[0]);

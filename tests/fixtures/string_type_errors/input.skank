@@ -1,0 +1,12 @@
+let String = "s";
+let s = "a";
+let add = s + "b";
+let less = s < "b";
+let negated = -s;
+let not = !s;
+let annotated: String = 1;
+let number: Float64 = "1";
+let mixed = s == 1;
+let mut m = "x";
+m += "y";
+m = true;

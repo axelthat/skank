@@ -40,9 +40,11 @@ impl TypeScript<'_, '_> {
             | Node::IdentifierReference
             | Node::Float64Type
             | Node::BoolType
+            | Node::StringType
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -102,6 +104,9 @@ impl TypeScript<'_, '_> {
             Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
+            // TypeScript has every skank escape, with the same meaning, so a literal is copied
+            // as written.
+            Node::StringLiteral => self.output.push_str(self.tree.text(node)),
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -113,7 +118,8 @@ impl TypeScript<'_, '_> {
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
-            | Node::BoolType => unreachable!("not an expression: {node:?}"),
+            | Node::BoolType
+            | Node::StringType => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -175,6 +181,7 @@ impl TypeScript<'_, '_> {
         match *self.tree.node(node) {
             Node::IntegerLiteral | Node::FloatLiteral => Some("number"),
             Node::BooleanLiteral => Some("boolean"),
+            Node::StringLiteral => Some("string"),
             Node::IdentifierReference => {
                 let symbol = self.semantic.node_symbol(node);
                 (self.semantic.symbol_type(symbol) == Type::Bool).then_some("boolean")
@@ -286,6 +293,7 @@ fn type_name(value_type: Type) -> &'static str {
     match value_type {
         Type::Float64 => "number",
         Type::Bool => "boolean",
+        Type::String => "string",
         Type::Unresolved | Type::Error => unreachable!("codegen runs on error-free trees only"),
     }
 }

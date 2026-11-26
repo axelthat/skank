@@ -11,6 +11,7 @@ impl Checker<'_, '_> {
             // every number is a Float64, with or without a fractional part
             Node::IntegerLiteral | Node::FloatLiteral => Type::Float64,
             Node::BooleanLiteral => Type::Bool,
+            Node::StringLiteral => Type::String,
             Node::IdentifierReference => self.check_identifier_reference(node),
             Node::BinaryExpression(expression) => self.check_binary_expression(node, expression),
             Node::UnaryExpression(expression) => self.check_unary_expression(node, expression),
@@ -22,7 +23,8 @@ impl Checker<'_, '_> {
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
-            | Node::BoolType => unreachable!("not an expression: {node:?}"),
+            | Node::BoolType
+            | Node::StringType => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -44,7 +46,9 @@ impl Checker<'_, '_> {
     /// - `+`, `-`, `*`, `/` and `%` take two Float64 and produce a Float64.
     /// - `<`, `>`, `<=` and `>=` take two Float64 and produce a Bool. Bool has no order,
     ///   because Swift's `Bool` has no `<`.
-    /// - `==` and `!=` take two operands of the same type and produce a Bool.
+    /// - `==` and `!=` take two operands of the same type and produce a Bool. Strings are equal
+    ///   when they hold the same Unicode scalars, not when they are only canonically
+    ///   equivalent, as Swift would have them.
     /// - `&&` and `||` take two Bool and produce a Bool.
     ///
     /// An operation on operands of any other types is reported and typed as an error, so the

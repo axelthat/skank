@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use crate::ast::{
     AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
     Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
@@ -45,9 +47,11 @@ impl Kotlin<'_, '_> {
             | Node::IdentifierReference
             | Node::Float64Type
             | Node::BoolType
+            | Node::StringType
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
@@ -97,6 +101,7 @@ impl Kotlin<'_, '_> {
         match *self.tree.node(node) {
             Node::Float64Type => self.output.push_str("Double"),
             Node::BoolType => self.output.push_str("Boolean"),
+            Node::StringType => self.output.push_str("String"),
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentStatement(_)
@@ -105,6 +110,7 @@ impl Kotlin<'_, '_> {
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
@@ -123,6 +129,7 @@ impl Kotlin<'_, '_> {
             Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
+            Node::StringLiteral => self.emit_string_literal(node),
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
@@ -134,8 +141,52 @@ impl Kotlin<'_, '_> {
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
-            | Node::BoolType => unreachable!("not an expression: {node:?}"),
+            | Node::BoolType
+            | Node::StringType => unreachable!("not an expression: {node:?}"),
         }
+    }
+
+    /// Emits the string literal at `node`, which the lexer has validated. Kotlin has the skank
+    /// escapes but `\u{...}`, and reads `$` as the start of a string template.
+    fn emit_string_literal(&mut self, node: NodeIndex) {
+        let text = self.tree.text(node);
+        let bytes = text.as_bytes();
+        // Text is copied in runs, which only ever end before an ASCII byte, so every run is
+        // whole UTF-8 characters.
+        let mut run_start = 0;
+        let mut index = 0;
+        while index < bytes.len() {
+            match bytes[index] {
+                b'$' => {
+                    self.output.push_str(&text[run_start..index]);
+                    self.output.push_str("\\$");
+                    index += 1;
+                    run_start = index;
+                }
+                b'\\' if bytes[index + 1] == b'u' => {
+                    self.output.push_str(&text[run_start..index]);
+                    // past the `\u{`
+                    let digits_start = index + 3;
+                    let digits_end = digits_start + text[digits_start..].find('}').unwrap();
+                    let digits = &text[digits_start..digits_end];
+                    let value = u32::from_str_radix(digits, 16).unwrap();
+                    let character = char::from_u32(value).unwrap();
+                    // Kotlin's `\u` takes four digits, one UTF-16 unit, so a character past
+                    // `FFFF` is spelled as its surrogate pair.
+                    let mut units = [0; 2];
+                    for unit in character.encode_utf16(&mut units) {
+                        let _ = write!(self.output, "\\u{unit:04X}");
+                    }
+                    index = digits_end + 1;
+                    run_start = index;
+                }
+                // Every other escape is two bytes and spelled the same in Kotlin. Skipping both
+                // keeps the second backslash of `\\` from starting another escape.
+                b'\\' => index += 2,
+                _ => index += 1,
+            }
+        }
+        self.output.push_str(&text[run_start..]);
     }
 
     fn emit_binary_expression(&mut self, expression: BinaryExpression) {

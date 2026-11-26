@@ -8,6 +8,7 @@ impl Checker<'_, '_> {
         match *self.tree.node(node) {
             Node::Float64Type => Type::Float64,
             Node::BoolType => Type::Bool,
+            Node::StringType => Type::String,
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentStatement(_)
@@ -16,6 +17,7 @@ impl Checker<'_, '_> {
             | Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
+            | Node::StringLiteral
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),

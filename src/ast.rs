@@ -125,10 +125,14 @@ pub enum Node {
     IdentifierReference,
     Float64Type,
     BoolType,
+    StringType,
     IntegerLiteral,
     FloatLiteral,
     /// `true` or `false`.
     BooleanLiteral,
+    /// Text between double quotes, such as `"a\n"`. Its span covers the quotes. The lexer has
+    /// validated its escapes, which are decoded from the source text where needed.
+    StringLiteral,
     BinaryExpression(BinaryExpression),
     UnaryExpression(UnaryExpression),
     ParenthesizedExpression(ParenthesizedExpression),

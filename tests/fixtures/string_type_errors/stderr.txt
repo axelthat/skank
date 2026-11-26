@@ -1,0 +1,60 @@
+error: `String` is a reserved keyword and cannot be used as a name
+ --> input.skank:1:5
+  |
+1 | let String = "s";
+  |     ^^^^^^
+  = help: Choose a different name
+
+error: Operator `+` cannot be applied to types `String` and `String`
+ --> input.skank:3:11
+  |
+3 | let add = s + "b";
+  |           ^^^^^^^
+
+error: Operator `<` cannot be applied to types `String` and `String`
+ --> input.skank:4:12
+  |
+4 | let less = s < "b";
+  |            ^^^^^^^
+
+error: Operator `-` cannot be applied to type `String`
+ --> input.skank:5:15
+  |
+5 | let negated = -s;
+  |               ^^
+
+error: Operator `!` cannot be applied to type `String`
+ --> input.skank:6:11
+  |
+6 | let not = !s;
+  |           ^^
+
+error: Type `Float64` is not assignable to type `String`
+ --> input.skank:7:25
+  |
+7 | let annotated: String = 1;
+  |                         ^
+
+error: Type `String` is not assignable to type `Float64`
+ --> input.skank:8:23
+  |
+8 | let number: Float64 = "1";
+  |                       ^^^
+
+error: Operator `==` cannot be applied to types `String` and `Float64`
+ --> input.skank:9:13
+  |
+9 | let mixed = s == 1;
+  |             ^^^^^^
+
+error: Operator `+=` cannot be applied to types `String` and `String`
+  --> input.skank:11:1
+   |
+11 | m += "y";
+   | ^^^^^^^^
+
+error: Type `Bool` is not assignable to type `String`
+  --> input.skank:12:5
+   |
+12 | m = true;
+   |     ^^^^

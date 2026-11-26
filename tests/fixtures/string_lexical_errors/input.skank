@@ -1,0 +1,24 @@
+let unknown = "\q";
+let null = "\0";
+let single_quote = "\'";
+let dollar = "\$";
+let multi_byte = "\é";
+let braceless = "\u41";
+let empty_braces = "\u{}";
+let too_many_digits = "\u{123456789}";
+let not_hex = "\u{12G4}";
+let unclosed_brace = "\u{41";
+let too_large = "\u{110000}";
+let surrogate = "\u{D800}";
+let tab = "a	b";
+
+// only the first error in a literal is reported
+let first_error_only = "\q \u{D800}";
+
+// the rest of a literal with a bad escape is skipped, so the statement after it still parses
+let skipped = "\q \" \u{41}"; let next = ;
+
+// a missing closing quote outranks a bad escape
+let unterminated = "\q
+let after = 1;
+let at_end_of_file = "abc

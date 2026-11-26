@@ -51,73 +51,77 @@ pub enum TokenKind {
     IntegerLiteral = 1,
     /// A number with at least one digit on each side of its decimal point, such as `1.5`.
     FloatLiteral = 2,
+    /// Text between double quotes, such as `"a\n"`. Its span covers the quotes, and its escapes
+    /// are validated by the lexer but not decoded.
+    StringLiteral = 3,
 
     // identifiers
     /// A name such as `a`.
-    Identifier = 3,
+    Identifier = 4,
 
     // keywords
-    Let = 4 | Mask::IS_KEYWORD,
-    Mut = 5 | Mask::IS_KEYWORD,
-    True = 6 | Mask::IS_KEYWORD,
-    False = 7 | Mask::IS_KEYWORD,
+    Let = 5 | Mask::IS_KEYWORD,
+    Mut = 6 | Mask::IS_KEYWORD,
+    True = 7 | Mask::IS_KEYWORD,
+    False = 8 | Mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 8 | Mask::IS_KEYWORD,
-    Bool = 9 | Mask::IS_KEYWORD,
+    Float64 = 9 | Mask::IS_KEYWORD,
+    Bool = 10 | Mask::IS_KEYWORD,
+    String = 11 | Mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 10 | Mask::precedence(Precedence::ADDITIVE),
+    Plus = 12 | Mask::precedence(Precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 11 | Mask::precedence(Precedence::ADDITIVE),
+    Minus = 13 | Mask::precedence(Precedence::ADDITIVE),
     /// `*`.
-    Star = 12 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Star = 14 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 13 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Slash = 15 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 14 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Percent = 16 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 15 | Mask::precedence(Precedence::COMPARISON),
+    Equal = 17 | Mask::precedence(Precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 16 | Mask::precedence(Precedence::COMPARISON),
+    NotEqual = 18 | Mask::precedence(Precedence::COMPARISON),
     /// `<`.
-    LessThan = 17 | Mask::precedence(Precedence::COMPARISON),
+    LessThan = 19 | Mask::precedence(Precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 18 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThan = 20 | Mask::precedence(Precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 19 | Mask::precedence(Precedence::COMPARISON),
+    LessThanEqual = 21 | Mask::precedence(Precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 20 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThanEqual = 22 | Mask::precedence(Precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 21 | Mask::precedence(Precedence::LOGICAL_AND),
+    LogicalAnd = 23 | Mask::precedence(Precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 22 | Mask::precedence(Precedence::LOGICAL_OR),
+    LogicalOr = 24 | Mask::precedence(Precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 23,
+    LogicalNot = 25,
 
     // assignment operators
     /// `=`.
-    Assign = 24 | Mask::IS_ASSIGNMENT_OPERATOR,
+    Assign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `+=`.
-    PlusAssign = 25 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PlusAssign = 27 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `-=`.
-    MinusAssign = 26 | Mask::IS_ASSIGNMENT_OPERATOR,
+    MinusAssign = 28 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `*=`.
-    StarAssign = 27 | Mask::IS_ASSIGNMENT_OPERATOR,
+    StarAssign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `/=`.
-    SlashAssign = 28 | Mask::IS_ASSIGNMENT_OPERATOR,
+    SlashAssign = 30 | Mask::IS_ASSIGNMENT_OPERATOR,
     /// `%=`.
-    PercentAssign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PercentAssign = 31 | Mask::IS_ASSIGNMENT_OPERATOR,
 
     // punctuation
-    Colon = 30,
-    Semicolon = 31,
-    LeftParen = 32,
-    RightParen = 33,
+    Colon = 32,
+    Semicolon = 33,
+    LeftParen = 34,
+    RightParen = 35,
 
     /// The end of the source text.
-    Eof = 34,
+    Eof = 36,
 }
 
 impl TokenKind {
@@ -146,6 +150,7 @@ impl TokenKind {
 
             TokenKind::Float64 => Some("Float64"),
             TokenKind::Bool => Some("Bool"),
+            TokenKind::String => Some("String"),
 
             TokenKind::Plus => Some("+"),
             TokenKind::Minus => Some("-"),
@@ -175,6 +180,7 @@ impl TokenKind {
 
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral
+            | TokenKind::StringLiteral
             | TokenKind::Identifier
             | TokenKind::Eof => None,
         }

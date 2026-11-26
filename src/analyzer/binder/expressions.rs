@@ -14,13 +14,17 @@ impl Binder<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.bind_expression(expression.expression);
             }
-            Node::IntegerLiteral | Node::FloatLiteral | Node::BooleanLiteral => {}
+            Node::IntegerLiteral
+            | Node::FloatLiteral
+            | Node::BooleanLiteral
+            | Node::StringLiteral => {}
             Node::Program(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
-            | Node::BoolType => unreachable!("not an expression: {node:?}"),
+            | Node::BoolType
+            | Node::StringType => unreachable!("not an expression: {node:?}"),
         }
     }
 

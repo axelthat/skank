@@ -73,6 +73,7 @@ impl Parser<'_> {
             TokenKind::IntegerLiteral => Node::IntegerLiteral,
             TokenKind::FloatLiteral => Node::FloatLiteral,
             TokenKind::True | TokenKind::False => Node::BooleanLiteral,
+            TokenKind::StringLiteral => Node::StringLiteral,
             TokenKind::Identifier => Node::IdentifierReference,
             TokenKind::Minus | TokenKind::LogicalNot => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
