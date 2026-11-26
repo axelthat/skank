@@ -1,14 +1,16 @@
-let a = 1 && true;
-let b = false || 2;
-let c = 1 || 2;
-let d = !1;
-let e = !(1 + 2);
-let f = -true;
-let g: Float64 = true && false;
-let h = (1 && true) || false;
-let i = !!1.5;
-let j = !z;
-let mut k = 1;
-k += !false;
-let l = !(1 < 2) + 1;
-let m = 1 < 2 < 3 && true;
+fn main() {
+    let a = 1 && true;
+    let b = false || 2;
+    let c = 1 || 2;
+    let d = !1;
+    let e = !(1 + 2);
+    let f = -true;
+    let g: Float64 = true && false;
+    let h = (1 && true) || false;
+    let i = !!1.5;
+    let j = !z;
+    let mut k = 1;
+    k += !false;
+    let l = !(1 < 2) + 1;
+    let m = 1 < 2 < 3 && true;
+}

@@ -1,0 +1,90 @@
+error: Expected a function declaration, but found `let`
+ --> input.skank:2:1
+  |
+2 | let top = 1;
+  | ^^^
+  = help: Only functions can be declared at the top level
+
+error: Expected a function declaration, but found `top`
+ --> input.skank:3:1
+  |
+3 | top = 2;
+  | ^^^
+  = help: Only functions can be declared at the top level
+
+error: Expected `:`, but found `Float64`
+ --> input.skank:5:20
+  |
+5 | fn missing_colon(a Float64) {}
+  |                    ^^^^^^^
+  = help: Give the parameter a type, such as `a: Float64`
+
+error: Expected `:`, but found `)`
+ --> input.skank:6:18
+  |
+6 | fn missing_type(a) {}
+  |                  ^
+  = help: Give the parameter a type, such as `a: Float64`
+
+error: Expected `,` or `)`, but found `b`
+ --> input.skank:7:29
+  |
+7 | fn missing_comma(a: Float64 b: Float64) {}
+  |                             ^
+
+error: Expected `->` or `{`, but found `:`
+ --> input.skank:8:23
+  |
+8 | fn colon_return_type(): Float64 { return 1; }
+  |                       ^
+
+error: Expected a type, but found `{`
+ --> input.skank:9:29
+  |
+9 | fn missing_return_type() -> { }
+  |                             ^
+
+error: Expected `(`, but found `{`
+  --> input.skank:10:27
+   |
+10 | fn missing_parameter_list {}
+   |                           ^
+
+error: Expected a function name, but found `(`
+  --> input.skank:11:4
+   |
+11 | fn () {}
+   |    ^
+
+error: `fn` is a reserved keyword and cannot be used as a name
+  --> input.skank:12:4
+   |
+12 | fn fn() {}
+   |    ^^
+   = help: Choose a different name
+
+error: `return` is a reserved keyword and cannot be used as a name
+  --> input.skank:13:4
+   |
+13 | fn return() {}
+   |    ^^^^^^
+   = help: Choose a different name
+
+error: Expected `,` or `)`, but found `2`
+  --> input.skank:17:12
+   |
+17 |     call(1 2);
+   |            ^
+
+error: Expected an expression, but found `,`
+  --> input.skank:18:10
+   |
+18 |     call(,);
+   |          ^
+
+error: Expected `:`, but found `)`
+  --> input.skank:20:16
+   |
+20 |     fn nested(x) {
+   |                ^
+   = help: Give the parameter a type, such as `a: Float64`

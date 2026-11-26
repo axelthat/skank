@@ -1,24 +1,26 @@
-let first = "cool";
-let count = 3;
+fn main() {
+    let first = "cool";
+    let count = 3;
 
-// `+` concatenates two strings, whether literals, variables or interpolations
-let literals = "cool" + "world";
-let variables = first + " " + literals;
-let interpolated = "\(count) " + first + "\(count * 2)";
-let inside = "\(first + "!")";
-let empty = "" + first + "";
+    // `+` concatenates two strings, whether literals, variables or interpolations
+    let literals = "cool" + "world";
+    let variables = first + " " + literals;
+    let interpolated = "\(count) " + first + "\(count * 2)";
+    let inside = "\(first + "!")";
+    let empty = "" + first + "";
 
-// `+=` appends to a mutable string
-let mut message: String = first;
-message += "!";
-message += " \(count)" + "?";
+    // `+=` appends to a mutable string
+    let mut message: String = first;
+    message += "!";
+    message += " \(count)" + "?";
 
-// `$` and `{` from different strings never form a Kotlin or TypeScript template
-let template = "$" + "{" + first + "}";
+    // `$` and `{` from different strings never form a Kotlin or TypeScript template
+    let template = "$" + "{" + first + "}";
 
-// a long chain, which Swift's type checker handles because every operation is parenthesized
-let alphabet = "a" + "b" + "c" + "d" + "e" + "f" + "g" + "h" + "i" + "j" + "k" + "l" + "m" + "n" + "o" + "p" + "q" + "r" + "s" + "t" + "u" + "v" + "w" + "x" + "y" + "z";
+    // a long chain, which Swift's type checker handles because every operation is parenthesized
+    let alphabet = "a" + "b" + "c" + "d" + "e" + "f" + "g" + "h" + "i" + "j" + "k" + "l" + "m" + "n" + "o" + "p" + "q" + "r" + "s" + "t" + "u" + "v" + "w" + "x" + "y" + "z";
 
-// equality compares the concatenated text
-let equal = "a" + "b" == "ab";
-let unequal = (first + "!") != message;
+    // equality compares the concatenated text
+    let equal = "a" + "b" == "ab";
+    let unequal = (first + "!") != message;
+}

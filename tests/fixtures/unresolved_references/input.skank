@@ -1,7 +1,9 @@
-let a = b;
-let c = c + 1;
-let d = e;
-let e = 1;
-let f: Float64 = g;
-let h = f + a;
-let i = j * -j;
+fn main() {
+    let a = b;
+    let c = c + 1;
+    let d = e;
+    let e = 1;
+    let f: Float64 = g;
+    let h = f + a;
+    let i = j * -j;
+}

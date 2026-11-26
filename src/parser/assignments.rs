@@ -1,40 +1,45 @@
 use super::Parser;
-use crate::ast::{AssignmentOperator, AssignmentStatement, Node, NodeIndex};
-use crate::token::{Span, TokenKind};
+use crate::ast::{AssignmentExpression, AssignmentOperator, Node, NodeIndex};
+use crate::token::Span;
 
 impl Parser<'_> {
-    /// Parses `name op value;`, where `op` is `=` or a compound assignment operator.
-    pub(super) fn parse_assignment_statement(&mut self) -> Option<NodeIndex> {
-        let target_token = self.current_token;
-        debug_assert_eq!(target_token.kind, TokenKind::Identifier);
-        self.advance()?;
-        let target = self
-            .tree
-            .add_node(Node::IdentifierReference, target_token.span);
-
-        let operator_kind = self.current_token.kind;
-        if !operator_kind.is_assignment_operator() {
-            self.report_expected("an assignment operator, such as `=`", None);
+    /// Parses the rest of `name op value` from the operator, where `op` is `=` or a compound
+    /// assignment operator, given the already parsed `target`. Only a name can be assigned to.
+    pub(super) fn parse_assignment_expression(
+        &mut self,
+        target: NodeIndex,
+        precedence: u8,
+    ) -> Option<NodeIndex> {
+        debug_assert!(self.current_token.kind.is_assignment_operator());
+        if *self.tree.node(target) != Node::IdentifierReference {
+            self.report(
+                self.tree.span(target),
+                "Invalid assignment target".to_owned(),
+                Some("Only a variable can be assigned to"),
+            );
             return None;
         }
-        let operator = AssignmentOperator::from_token(operator_kind);
+
+        let operator = AssignmentOperator::from_token(self.current_token.kind);
         self.advance()?;
 
-        let value = self.parse_expression()?;
-        let semicolon = self.expect(TokenKind::Semicolon)?;
+        // Assignment is right-associative, so the value is parsed at the same precedence: in
+        // `a = b = 1`, the value is `b = 1`, which the analyzer rejects, because an assignment
+        // produces no value.
+        let value = self.parse_expression_with(precedence)?;
 
-        let statement = AssignmentStatement {
+        let span = Span {
+            start: self.tree.span(target).start,
+            end: self.tree.span(value).end,
+        };
+        let expression = AssignmentExpression {
             target,
             operator,
             value,
         };
-        let span = Span {
-            start: target_token.span.start,
-            end: semicolon.span.end,
-        };
         Some(
             self.tree
-                .add_node(Node::AssignmentStatement(statement), span),
+                .add_node(Node::AssignmentExpression(expression), span),
         )
     }
 }

@@ -1,9 +1,11 @@
-let a = 1 +;
-let b = (1 + 2;
-let c = * 1;
-let d = );
-let e = 1 2;
-let f = -;
-let g = ();
-let h = 1 + (2 * 3;
-let i = 1 -
+fn main() {
+    let a = 1 +;
+    let b = (1 + 2;
+    let c = * 1;
+    let d = );
+    let e = 1 2;
+    let f = -;
+    let g = ();
+    let h = 1 + (2 * 3;
+    // `main` is left unclosed, so the next statement ends at the end of the file
+    let i = 1 -

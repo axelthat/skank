@@ -1,7 +1,7 @@
 use super::Parser;
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, ParenthesizedExpression, UnaryExpression,
-    UnaryOperator,
+    BinaryExpression, BinaryOperator, CallExpression, Node, NodeIndex, ParenthesizedExpression,
+    UnaryExpression, UnaryOperator,
 };
 use crate::token::{Precedence, Span, TokenKind};
 
@@ -10,17 +10,16 @@ impl Parser<'_> {
         self.parse_expression_with(Precedence::LOWEST)
     }
 
-    /// Parses an expression whose binary operators all bind at least as tightly as
+    /// Parses an expression whose infix operators all bind at least as tightly as
     /// `min_precedence`. A looser operator ends the expression and is left for the caller.
-    fn parse_expression_with(&mut self, min_precedence: u8) -> Option<NodeIndex> {
+    pub(super) fn parse_expression_with(&mut self, min_precedence: u8) -> Option<NodeIndex> {
         let mut left = self.parse_prefix()?;
         // The precedence of the operator that produced `left`, or zero when `left` is the prefix.
         let mut left_precedence = 0;
 
         loop {
-            let operator_kind = self.current_token.kind;
-            let precedence = operator_kind.precedence();
-            // a precedence of zero marks a token that is not a binary operator
+            let precedence = self.current_token.kind.precedence();
+            // a precedence of zero marks a token that is not an infix operator
             if precedence == 0 || precedence < min_precedence {
                 return Some(left);
             }
@@ -35,18 +34,29 @@ impl Parser<'_> {
                 );
                 return None;
             }
-            left = self.parse_binary_expression(left, operator_kind, precedence)?;
+            left = self.parse_infix(left, precedence)?;
             left_precedence = precedence;
         }
     }
 
-    fn parse_binary_expression(
-        &mut self,
-        left: NodeIndex,
-        operator_kind: TokenKind,
-        precedence: u8,
-    ) -> Option<NodeIndex> {
-        let operator = BinaryOperator::from_token(operator_kind);
+    /// Parses the operation that the current token, an infix operator of `precedence`, applies
+    /// to `left`: a call, an assignment, or a binary operation.
+    ///
+    /// Unlike yuku, there is no unexpected token to report here. Every token with a precedence
+    /// is one of these operators, and a token without one never gets here: it ends the
+    /// expression, and the caller reports what it expected instead, such as `;`.
+    fn parse_infix(&mut self, left: NodeIndex, precedence: u8) -> Option<NodeIndex> {
+        match self.current_token.kind {
+            TokenKind::LeftParen => self.parse_call_expression(left),
+            kind if kind.is_assignment_operator() => {
+                self.parse_assignment_expression(left, precedence)
+            }
+            _ => self.parse_binary_expression(left, precedence),
+        }
+    }
+
+    fn parse_binary_expression(&mut self, left: NodeIndex, precedence: u8) -> Option<NodeIndex> {
+        let operator = BinaryOperator::from_token(self.current_token.kind);
         self.advance()?;
 
         // Every binary operator is left-associative, so an operator of the same precedence
@@ -65,9 +75,20 @@ impl Parser<'_> {
         Some(self.tree.add_node(Node::BinaryExpression(expression), span))
     }
 
-    /// Parses an expression that does not start with an operand: a literal, a name, a prefix
-    /// operation, or a parenthesized expression.
+    /// Parses an expression that does not start with an operand: a prefix operation, or a
+    /// primary expression.
     fn parse_prefix(&mut self) -> Option<NodeIndex> {
+        if matches!(
+            self.current_token.kind,
+            TokenKind::Minus | TokenKind::LogicalNot
+        ) {
+            return self.parse_unary_expression();
+        }
+        self.parse_primary()
+    }
+
+    /// Parses a literal, a name, or a parenthesized expression.
+    fn parse_primary(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
             TokenKind::IntegerLiteral => Node::IntegerLiteral,
@@ -75,7 +96,6 @@ impl Parser<'_> {
             TokenKind::True | TokenKind::False => Node::BooleanLiteral,
             TokenKind::StringLiteral => Node::StringLiteral,
             TokenKind::Identifier => Node::IdentifierReference,
-            TokenKind::Minus | TokenKind::LogicalNot => return self.parse_unary_expression(),
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             TokenKind::StringHead => return self.parse_string_interpolation(),
             _ => {
@@ -88,13 +108,49 @@ impl Parser<'_> {
         Some(self.tree.add_node(node, token.span))
     }
 
+    /// Parses `(arguments)` after `callee`. A trailing comma is allowed.
+    fn parse_call_expression(&mut self, callee: NodeIndex) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::LeftParen);
+        self.advance()?;
+
+        let arguments = self.with_scratch(|parser| {
+            while !matches!(
+                parser.current_token.kind,
+                TokenKind::RightParen | TokenKind::Eof
+            ) {
+                let argument = parser.parse_expression()?;
+                parser.scratch.push(argument);
+                if parser.current_token.kind != TokenKind::Comma {
+                    break;
+                }
+                parser.advance()?;
+            }
+            Some(())
+        })?;
+
+        if self.current_token.kind != TokenKind::RightParen {
+            self.report_expected("`,` or `)`", None);
+            return None;
+        }
+        let end = self.current_token.span.end;
+        self.advance()?;
+
+        let span = Span {
+            start: self.tree.span(callee).start,
+            end,
+        };
+        let expression = CallExpression { callee, arguments };
+        Some(self.tree.add_node(Node::CallExpression(expression), span))
+    }
+
     fn parse_unary_expression(&mut self) -> Option<NodeIndex> {
         let operator_token = self.current_token;
         let operator = UnaryOperator::from_token(operator_token.kind);
         self.advance()?;
 
         // No binary operator binds as tightly as a prefix one, so the argument stops at the
-        // first binary operator: `-2 * 3` is `(-2) * 3`.
+        // first binary operator: `-2 * 3` is `(-2) * 3`. A call binds more tightly, so `-f(1)`
+        // negates the result of `f(1)`.
         let argument = self.parse_expression_with(Precedence::UNARY)?;
 
         let span = Span {

@@ -1,80 +1,80 @@
 error: Cannot find `z` in this scope
-  --> input.skank:10:1
+  --> input.skank:11:5
    |
-10 | z = 1;
-   | ^
+11 |     z = 1;
+   |     ^
 
 error: Cannot find `z` in this scope
-  --> input.skank:11:1
+  --> input.skank:12:5
    |
-11 | z -= q;
-   | ^
+12 |     z -= q;
+   |     ^
 
 error: Cannot find `q` in this scope
-  --> input.skank:11:6
+  --> input.skank:12:10
    |
-11 | z -= q;
-   |      ^
+12 |     z -= q;
+   |          ^
 
 error: Cannot find `u` in this scope
-  --> input.skank:14:13
+  --> input.skank:15:17
    |
-14 | let mut e = u;
-   |             ^
+15 |     let mut e = u;
+   |                 ^
 
 error: Cannot assign to `a`, because it is not mutable
- --> input.skank:2:1
+ --> input.skank:3:5
   |
-2 | a = 2;
-  | ^
+3 |     a = 2;
+  |     ^
   = help: Declare the variable with `let mut`
 
 error: Cannot assign to `a`, because it is not mutable
- --> input.skank:3:1
+ --> input.skank:4:5
   |
-3 | a += 1;
-  | ^
+4 |     a += 1;
+  |     ^
   = help: Declare the variable with `let mut`
 
 error: Type `Bool` is not assignable to type `Float64`
- --> input.skank:5:5
+ --> input.skank:6:9
   |
-5 | b = true;
-  |     ^^^^
+6 |     b = true;
+  |         ^^^^
 
 error: Operator `+=` cannot be applied to types `Float64` and `Bool`
- --> input.skank:6:1
+ --> input.skank:7:5
   |
-6 | b += true;
-  | ^^^^^^^^^
+7 |     b += true;
+  |     ^^^^^^^^^
 
 error: Operator `+=` cannot be applied to types `Bool` and `Float64`
- --> input.skank:8:1
+ --> input.skank:9:5
   |
-8 | c += 1;
-  | ^^^^^^
+9 |     c += 1;
+  |     ^^^^^^
 
 error: Operator `%=` cannot be applied to types `Bool` and `Bool`
- --> input.skank:9:1
-  |
-9 | c %= c;
-  | ^^^^^^
+  --> input.skank:10:5
+   |
+10 |     c %= c;
+   |     ^^^^^^
 
 error: Cannot assign to `d`, because it is not mutable
-  --> input.skank:13:1
+  --> input.skank:14:5
    |
-13 | d *= 1;
-   | ^
+14 |     d *= 1;
+   |     ^
    = help: Declare the variable with `let mut`
 
 error: Operator `*=` cannot be applied to types `Bool` and `Float64`
-  --> input.skank:13:1
+  --> input.skank:14:5
    |
-13 | d *= 1;
-   | ^^^^^^
+14 |     d *= 1;
+   |     ^^^^^^
 
 error: Operator `-` cannot be applied to type `Bool`
-  --> input.skank:17:6
+  --> input.skank:18:10
    |
-17 | b -= -c;
-   |      ^^
+18 |     b -= -c;
+   |          ^^

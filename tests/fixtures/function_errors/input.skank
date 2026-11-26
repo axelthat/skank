@@ -1,0 +1,61 @@
+// `main` is the entrypoint, so it takes no parameters and returns nothing.
+fn main(argument: Float64) -> Float64 {
+    // calls
+    add(1);
+    add(1, 2, 3);
+    add(1, "two");
+    let value = 1;
+    value(2);
+    (add)(1, 2);
+    1(2);
+    missing(1);
+
+    // a function is not a value
+    let copy = add;
+
+    // a void call or an assignment has no value
+    let nothing = noop();
+    let mut target = 1;
+    let assigned = (target = 2);
+    target = target = 3;
+    add(noop(), 1);
+
+    // a nested function takes effect after its declaration, and only sees what comes before
+    early();
+    fn early() {}
+    fn reads_later() -> Float64 {
+        return later;
+    }
+    let later = 1;
+
+    // only a variable declared with `let mut` can be assigned
+    add = 1;
+
+    return 1;
+}
+
+fn add(a: Float64, b: Float64) -> Float64 {
+    a = 2;
+    let b = 3;
+    return "sum";
+}
+
+fn noop() {
+    return 1;
+}
+
+fn no_return() -> Bool {
+    let unused = true;
+}
+
+fn bare_return() -> String {
+    return;
+}
+
+fn void_result() {
+    return noop();
+}
+
+fn duplicate_parameters(same: Float64, same: Bool) {}
+
+fn add() {}

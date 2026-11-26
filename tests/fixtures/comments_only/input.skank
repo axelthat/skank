@@ -1,1 +1,3 @@
-// Nothing but a comment.
+fn main() {
+    // Nothing but a comment.
+}

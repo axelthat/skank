@@ -1,0 +1,23 @@
+// Names that Swift, Kotlin or TypeScript reserve, as function names and as parameter names.
+// The two sets differ, because a parameter named like a function would shadow it.
+fn main() {
+    _(1);
+    self(2);
+    Any(3);
+    class(4);
+    fun(5);
+    arguments(6);
+    await(7);
+    subscript(8);
+    val(9);
+}
+
+fn _(__: Float64) -> Float64 { return __; }
+fn self(Self: Float64) -> Float64 { return Self; }
+fn Any(init: Float64) -> Float64 { return init; }
+fn class(this: Float64) -> Float64 { return this; }
+fn fun(eval: Float64) -> Float64 { return eval; }
+fn arguments(default: Float64) -> Float64 { return default; }
+fn await(typealias: Float64) -> Float64 { return typealias; }
+fn subscript(var: Float64) -> Float64 { return var; }
+fn val(function: Float64) -> Float64 { return function; }

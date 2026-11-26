@@ -1,5 +1,5 @@
 use super::Binder;
-use crate::analyzer::semantic::Symbol;
+use crate::analyzer::semantic::{Symbol, SymbolKind};
 use crate::ast::{NodeIndex, VariableDeclaration};
 
 impl Binder<'_, '_> {
@@ -15,7 +15,9 @@ impl Binder<'_, '_> {
 
         let symbol = Symbol {
             declaration: node,
+            kind: SymbolKind::Variable,
             mutable: declaration.mutable,
+            shadows: false,
         };
         self.declare(declaration.binding, symbol);
     }

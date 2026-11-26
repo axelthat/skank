@@ -1,0 +1,6 @@
+error: `main` function is not defined
+ --> input.skank:4:13
+  |
+4 | fn Main() {}
+  |             ^
+  = help: Add the entrypoint, such as `fn main() {}`

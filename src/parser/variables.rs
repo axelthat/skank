@@ -14,7 +14,7 @@ impl Parser<'_> {
             self.advance()?;
         }
 
-        let binding = self.parse_binding_identifier()?;
+        let binding = self.parse_binding_identifier("a variable name")?;
 
         let mut type_annotation = NodeIndex::NULL;
         if self.current_token.kind == TokenKind::Colon {

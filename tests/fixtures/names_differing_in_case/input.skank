@@ -1,4 +1,6 @@
-let name = 1;
-let Name = 2.5;
-let mut x: Float64 = 3;
-let mut X = 4;
+fn main() {
+    let name = 1;
+    let Name = 2.5;
+    let mut x: Float64 = 3;
+    let mut X = 4;
+}

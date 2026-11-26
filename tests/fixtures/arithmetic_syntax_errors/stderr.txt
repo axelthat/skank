@@ -1,53 +1,60 @@
 error: Expected an expression, but found `;`
- --> input.skank:1:12
+ --> input.skank:2:16
   |
-1 | let a = 1 +;
-  |            ^
+2 |     let a = 1 +;
+  |                ^
 
 error: Expected `)`, but found `;`
- --> input.skank:2:15
+ --> input.skank:3:19
   |
-2 | let b = (1 + 2;
-  |               ^
-
-error: Expected an expression, but found `*`
- --> input.skank:3:9
-  |
-3 | let c = * 1;
-  |         ^
-
-error: Expected an expression, but found `)`
- --> input.skank:4:9
-  |
-4 | let d = );
-  |         ^
-
-error: Expected `;`, but found `2`
- --> input.skank:5:11
-  |
-5 | let e = 1 2;
-  |           ^
-
-error: Expected an expression, but found `;`
- --> input.skank:6:10
-  |
-6 | let f = -;
-  |          ^
-
-error: Expected an expression, but found `)`
- --> input.skank:7:10
-  |
-7 | let g = ();
-  |          ^
-
-error: Expected `)`, but found `;`
- --> input.skank:8:19
-  |
-8 | let h = 1 + (2 * 3;
+3 |     let b = (1 + 2;
   |                   ^
 
-error: Expected an expression, but found end of file
- --> input.skank:9:12
+error: Expected an expression, but found `*`
+ --> input.skank:4:13
   |
-9 | let i = 1 -
-  |            ^
+4 |     let c = * 1;
+  |             ^
+
+error: Expected an expression, but found `)`
+ --> input.skank:5:13
+  |
+5 |     let d = );
+  |             ^
+
+error: Expected `;`, but found `2`
+ --> input.skank:6:15
+  |
+6 |     let e = 1 2;
+  |               ^
+
+error: Expected an expression, but found `;`
+ --> input.skank:7:14
+  |
+7 |     let f = -;
+  |              ^
+
+error: Expected an expression, but found `)`
+ --> input.skank:8:14
+  |
+8 |     let g = ();
+  |              ^
+
+error: Expected `)`, but found `;`
+ --> input.skank:9:23
+  |
+9 |     let h = 1 + (2 * 3;
+  |                       ^
+
+error: Expected an expression, but found end of file
+  --> input.skank:11:16
+   |
+11 |     let i = 1 -
+   |                ^
+
+error: Expected `}`, but found end of file
+  --> input.skank:11:16
+   |
+11 |     let i = 1 -
+   |                ^
+   = help: Close the function body with `}`

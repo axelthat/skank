@@ -2,7 +2,7 @@ mod binder;
 mod checker;
 mod semantic;
 
-pub use semantic::{Semantic, Symbol, SymbolId, Type};
+pub use semantic::{Semantic, Symbol, SymbolId, SymbolKind, SymbolUsage, Type};
 
 use crate::ast::Tree;
 use binder::Binder;

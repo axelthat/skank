@@ -6,7 +6,7 @@ impl Checker<'_, '_> {
     /// type, and its initializer must fit it. Otherwise the type is inferred from the
     /// initializer.
     pub(super) fn check_variable_declaration(&mut self, declaration: VariableDeclaration) {
-        let init_type = self.check_expression(declaration.init);
+        let init_type = self.check_value(declaration.init);
 
         let mut declared_type = init_type;
         if !declaration.type_annotation.is_null() {

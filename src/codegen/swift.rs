@@ -1,11 +1,15 @@
 use crate::analyzer::{Semantic, Type};
 use crate::ast::{
-    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
-    StringInterpolation, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
+    FunctionDeclaration, Node, NodeIndex, ReturnStatement, StringInterpolation, Tree,
+    UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
-/// Generates top-level Swift code, meant to be compiled as `main.swift`. It imports the skank
-/// runtime module only when it uses the runtime.
+use super::INDENT;
+
+/// Generates Swift code meant to be compiled as `main.swift`: every function, followed by a
+/// call to `main`, which is the only top-level code. It imports the skank runtime module only
+/// when it uses the runtime.
 pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -14,11 +18,17 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         tree,
         semantic,
         output: String::with_capacity(tree.source().len()),
+        depth: 0,
         uses_runtime: false,
     };
-    for &statement in tree.children(program.body) {
-        generator.emit_statement(statement);
+    for &function in tree.children(program.body) {
+        let Node::FunctionDeclaration(declaration) = *tree.node(function) else {
+            unreachable!("the program holds only functions");
+        };
+        generator.emit_function_declaration(declaration);
+        generator.output.push_str("\n\n");
     }
+    generator.output.push_str("main()\n");
     if generator.uses_runtime {
         generator.output.insert_str(0, "import skank\n\n");
     }
@@ -29,16 +39,93 @@ struct Swift<'a, 'source> {
     tree: &'a Tree<'source>,
     semantic: &'a Semantic,
     output: String,
+    /// The number of blocks enclosing the current statement.
+    depth: u32,
     /// Whether the output calls the skank runtime, so it must import it.
     uses_runtime: bool,
 }
 
 impl Swift<'_, '_> {
+    /// Emits a function, without a line break after its closing brace. Each parameter has no
+    /// argument label, written `_`, so that calls pass arguments by position, as skank does.
+    fn emit_function_declaration(&mut self, declaration: FunctionDeclaration) {
+        let tree = self.tree;
+        self.output.push_str("func ");
+        self.emit_name(declaration.name);
+        self.output.push('(');
+        for (position, &parameter) in super::parameters(tree, declaration.params)
+            .iter()
+            .enumerate()
+        {
+            let Node::FormalParameter(formal) = *tree.node(parameter) else {
+                unreachable!("a parameter list holds parameters");
+            };
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.output.push_str("_ ");
+            self.emit_name(formal.binding);
+            self.output.push_str(": ");
+            self.emit_type(formal.type_annotation);
+        }
+        self.output.push(')');
+        if !declaration.return_type.is_null() {
+            self.output.push_str(" -> ");
+            self.emit_type(declaration.return_type);
+        }
+        self.output.push(' ');
+        self.emit_block(declaration.body);
+    }
+
+    /// Emits the braces of a function body around the statements that can run, see
+    /// [`super::reachable_statements`].
+    fn emit_block(&mut self, body: NodeIndex) {
+        let statements = super::reachable_statements(self.tree, body);
+        if statements.is_empty() {
+            self.output.push_str("{}");
+            return;
+        }
+        self.output.push_str("{\n");
+        self.depth += 1;
+        for &statement in statements {
+            self.emit_statement(statement);
+        }
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push('}');
+    }
+
+    fn emit_indent(&mut self) {
+        for _ in 0..self.depth {
+            self.output.push_str(INDENT);
+        }
+    }
+
+    /// Emits a statement on lines of its own.
     fn emit_statement(&mut self, node: NodeIndex) {
+        self.emit_indent();
         match *self.tree.node(node) {
-            Node::AssignmentStatement(statement) => self.emit_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
+            Node::FunctionDeclaration(declaration) => {
+                self.emit_function_declaration(declaration);
+                self.output.push('\n');
+            }
+            Node::ExpressionStatement(statement) => {
+                // Swift warns about an unused value, so a value is assigned to `_`, which
+                // discards it explicitly.
+                if self.semantic.node_type(statement.expression) != Type::Void {
+                    self.output.push_str("_ = ");
+                }
+                self.emit_expression(statement.expression);
+                self.output.push('\n');
+            }
+            Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::Program(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::CallExpression(_)
+            | Node::AssignmentExpression(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::Float64Type
@@ -56,9 +143,15 @@ impl Swift<'_, '_> {
         }
     }
 
+    /// Emits a variable declaration. Swift warns about a local `var` that is never assigned,
+    /// so a `let mut` that is never assigned becomes a `let`. It also warns about a local that
+    /// is never read, so such a local is read once, by assigning it to `_`, which is the fix
+    /// Swift suggests.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
-        self.output
-            .push_str(if declaration.mutable { "var " } else { "let " });
+        let symbol = self.semantic.node_symbol(declaration.binding);
+        let usage = self.semantic.symbol_usage(symbol);
+        let is_var = declaration.mutable && usage.assigned;
+        self.output.push_str(if is_var { "var " } else { "let " });
         self.emit_name(declaration.binding);
         if !declaration.type_annotation.is_null() {
             self.output.push_str(": ");
@@ -67,11 +160,27 @@ impl Swift<'_, '_> {
         self.output.push_str(" = ");
         self.emit_expression(declaration.init);
         self.output.push('\n');
+
+        if !usage.read {
+            self.emit_indent();
+            self.output.push_str("_ = ");
+            self.emit_name(declaration.binding);
+            self.output.push('\n');
+        }
     }
 
-    fn emit_assignment_statement(&mut self, statement: AssignmentStatement) {
-        self.emit_name(statement.target);
-        let operator = match statement.operator {
+    fn emit_return_statement(&mut self, statement: ReturnStatement) {
+        self.output.push_str("return");
+        if !statement.argument.is_null() {
+            self.output.push(' ');
+            self.emit_expression(statement.argument);
+        }
+        self.output.push('\n');
+    }
+
+    fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
+        self.emit_name(expression.target);
+        let operator = match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
             AssignmentOperator::SubtractAssign => " -= ",
@@ -81,18 +190,35 @@ impl Swift<'_, '_> {
             AssignmentOperator::RemainderAssign => {
                 self.output
                     .push_str(".formTruncatingRemainder(dividingBy: ");
-                self.emit_expression(statement.value);
-                self.output.push_str(")\n");
+                self.emit_expression(expression.value);
+                self.output.push(')');
                 return;
             }
         };
         self.output.push_str(operator);
-        self.emit_expression(statement.value);
-        self.output.push('\n');
+        self.emit_expression(expression.value);
     }
 
-    /// Emits the name at `node`, in backticks when Swift reserves it.
+    fn emit_call_expression(&mut self, expression: CallExpression) {
+        let tree = self.tree;
+        self.emit_name(expression.callee);
+        self.output.push('(');
+        for (position, &argument) in tree.children(expression.arguments).iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_expression(argument);
+        }
+        self.output.push(')');
+    }
+
+    /// Emits the name at `node`, in backticks when Swift reserves it, or renamed when its
+    /// symbol shadows another, see [`super::shadowing_name`].
     fn emit_name(&mut self, node: NodeIndex) {
+        if let Some(name) = super::shadowing_name(self.tree, self.semantic, node) {
+            self.output.push_str(&name);
+            return;
+        }
         let name = self.tree.text(node);
         if is_reserved(name) {
             self.output.push('`');
@@ -109,8 +235,15 @@ impl Swift<'_, '_> {
             Node::BoolType => self.output.push_str("Bool"),
             Node::StringType => self.output.push_str("String"),
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
+            | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
+            | Node::AssignmentExpression(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral
@@ -145,13 +278,20 @@ impl Swift<'_, '_> {
             }
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
+            Node::CallExpression(expression) => self.emit_call_expression(expression),
+            Node::AssignmentExpression(expression) => self.emit_assignment_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
             Node::ParenthesizedExpression(expression) => {
                 self.emit_expression(expression.expression)
             }
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType

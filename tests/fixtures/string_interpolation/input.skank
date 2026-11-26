@@ -1,39 +1,41 @@
-let count = 3;
-let zero = 0;
-let name = "Ada";
-let flag = true;
+fn main() {
+    let count = 3;
+    let zero = 0;
+    let name = "Ada";
+    let flag = true;
 
-// every type can be interpolated
-let text = "name: \(name)";
-let truth = "flag: \(flag), not: \(!flag)";
+    // every type can be interpolated
+    let text = "name: \(name)";
+    let truth = "flag: \(flag), not: \(!flag)";
 
-// numbers are converted as in ECMAScript, through the runtime in Swift and Kotlin
-let whole = "\(count) items";
-let fraction = "\(count * 2.5)";
-let negative_zero = "\(-zero)";
-let infinities = "\(1 / zero) \(-1 / zero)";
-let not_a_number = "\(zero / zero)";
-let large = "\(1000000000000000000000)";
-let small = "\(0.0000001)";
-let ten_million = "\(12345678.9)";
+    // numbers are converted as in ECMAScript, through the runtime in Swift and Kotlin
+    let whole = "\(count) items";
+    let fraction = "\(count * 2.5)";
+    let negative_zero = "\(-zero)";
+    let infinities = "\(1 / zero) \(-1 / zero)";
+    let not_a_number = "\(zero / zero)";
+    let large = "\(1000000000000000000000)";
+    let small = "\(0.0000001)";
+    let ten_million = "\(12345678.9)";
 
-// any expression, including parentheses and another interpolation
-let computed = "\((count + 1) * 2 % 5 >= 1 && flag)";
-let nested = "outer \("inner \(count)" == "inner 3") end";
+    // any expression, including parentheses and another interpolation
+    let computed = "\((count + 1) * 2 % 5 >= 1 && flag)";
+    let nested = "outer \("inner \(count)" == "inner 3") end";
 
-// segments may be empty, at either end or between two interpolations
-let only = "\(name)";
-let adjacent = "\(name)\(count)\(flag)";
-let empty_string = "\("")";
+    // segments may be empty, at either end or between two interpolations
+    let only = "\(name)";
+    let adjacent = "\(name)\(count)\(flag)";
+    let empty_string = "\("")";
 
-// escapes in segments, and text that starts a template in Kotlin or TypeScript
-let escapes = "\n\r\t\"\\ \u{1F600}\u{24}\(count)";
-let templates = "$name ${count} \\$ ` \(name)`$";
+    // escapes in segments, and text that starts a template in Kotlin or TypeScript
+    let escapes = "\n\r\t\"\\ \u{1F600}\u{24}\(count)";
+    let templates = "$name ${count} \\$ ` \(name)`$";
 
-// a mutable interpolated string
-let mut message: String = "\(count)";
-message = "\(message) and \(name)";
+    // a mutable interpolated string
+    let mut message: String = "\(count)";
+    message = "\(message) and \(name)";
 
-// equality compares the resulting text
-let equal = "a\(count)" == "a3";
-let unequal = "\(name)" != name;
+    // equality compares the resulting text
+    let equal = "a\(count)" == "a3";
+    let unequal = "\(name)" != name;
+}

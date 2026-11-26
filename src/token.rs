@@ -4,8 +4,8 @@ struct Mask;
 
 impl Mask {
     const IS_KEYWORD: u32 = 1 << 8;
-    /// The binary operator precedence of a token, zero for any token that is not a binary
-    /// operator, is stored in the bits from here up. See [`TokenKind::precedence`].
+    /// The infix precedence of a token, zero for any token that cannot follow an operand, is
+    /// stored in the bits from here up. See [`TokenKind::precedence`].
     const PRECEDENCE_SHIFT: u32 = 9;
     const PRECEDENCE_BITS: u32 = 0b1111;
     const IS_ASSIGNMENT_OPERATOR: u32 = 1 << 13;
@@ -22,23 +22,27 @@ pub struct Precedence;
 impl Precedence {
     /// Below every operator, so parsing at this precedence accepts any expression.
     pub const LOWEST: u8 = 0;
+    /// `=` and the compound assignment operators, which are right-associative.
+    pub const ASSIGNMENT: u8 = 1;
     /// `||`.
-    pub const LOGICAL_OR: u8 = 1;
+    pub const LOGICAL_OR: u8 = 2;
     /// `&&`.
-    pub const LOGICAL_AND: u8 = 2;
+    pub const LOGICAL_AND: u8 = 3;
     /// `==`, `!=`, `<`, `>`, `<=` and `>=`, which share one level as in Rust.
-    pub const COMPARISON: u8 = 3;
+    pub const COMPARISON: u8 = 4;
     /// `+` and `-`.
-    pub const ADDITIVE: u8 = 4;
+    pub const ADDITIVE: u8 = 5;
     /// `*`, `/` and `%`.
-    pub const MULTIPLICATIVE: u8 = 5;
+    pub const MULTIPLICATIVE: u8 = 6;
     /// Prefix `-` and `!`, whose operand can only be another prefix expression or a primary
-    /// one.
-    pub const UNARY: u8 = 6;
+    /// one, followed by any calls.
+    pub const UNARY: u8 = 7;
+    /// The `(` of a call, which binds more tightly than any operator.
+    pub const CALL: u8 = 8;
 }
 
 // Every precedence must fit in the bits reserved for it, below the next mask bit.
-const _: () = assert!(Precedence::UNARY as u32 <= Mask::PRECEDENCE_BITS);
+const _: () = assert!(Precedence::CALL as u32 <= Mask::PRECEDENCE_BITS);
 const _: () =
     assert!(Mask::PRECEDENCE_BITS << Mask::PRECEDENCE_SHIFT < Mask::IS_ASSIGNMENT_OPERATOR);
 
@@ -73,64 +77,72 @@ pub enum TokenKind {
     Mut = 9 | Mask::IS_KEYWORD,
     True = 10 | Mask::IS_KEYWORD,
     False = 11 | Mask::IS_KEYWORD,
+    Fn = 12 | Mask::IS_KEYWORD,
+    Return = 13 | Mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 12 | Mask::IS_KEYWORD,
-    Bool = 13 | Mask::IS_KEYWORD,
-    String = 14 | Mask::IS_KEYWORD,
+    Float64 = 14 | Mask::IS_KEYWORD,
+    Bool = 15 | Mask::IS_KEYWORD,
+    String = 16 | Mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 15 | Mask::precedence(Precedence::ADDITIVE),
+    Plus = 17 | Mask::precedence(Precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 16 | Mask::precedence(Precedence::ADDITIVE),
+    Minus = 18 | Mask::precedence(Precedence::ADDITIVE),
     /// `*`.
-    Star = 17 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Star = 19 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 18 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Slash = 20 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 19 | Mask::precedence(Precedence::MULTIPLICATIVE),
+    Percent = 21 | Mask::precedence(Precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 20 | Mask::precedence(Precedence::COMPARISON),
+    Equal = 22 | Mask::precedence(Precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 21 | Mask::precedence(Precedence::COMPARISON),
+    NotEqual = 23 | Mask::precedence(Precedence::COMPARISON),
     /// `<`.
-    LessThan = 22 | Mask::precedence(Precedence::COMPARISON),
+    LessThan = 24 | Mask::precedence(Precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 23 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThan = 25 | Mask::precedence(Precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 24 | Mask::precedence(Precedence::COMPARISON),
+    LessThanEqual = 26 | Mask::precedence(Precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 25 | Mask::precedence(Precedence::COMPARISON),
+    GreaterThanEqual = 27 | Mask::precedence(Precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 26 | Mask::precedence(Precedence::LOGICAL_AND),
+    LogicalAnd = 28 | Mask::precedence(Precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 27 | Mask::precedence(Precedence::LOGICAL_OR),
+    LogicalOr = 29 | Mask::precedence(Precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 28,
+    LogicalNot = 30,
 
     // assignment operators
     /// `=`.
-    Assign = 29 | Mask::IS_ASSIGNMENT_OPERATOR,
+    Assign = 31 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
     /// `+=`.
-    PlusAssign = 30 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PlusAssign = 32 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
     /// `-=`.
-    MinusAssign = 31 | Mask::IS_ASSIGNMENT_OPERATOR,
+    MinusAssign = 33 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
     /// `*=`.
-    StarAssign = 32 | Mask::IS_ASSIGNMENT_OPERATOR,
+    StarAssign = 34 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
     /// `/=`.
-    SlashAssign = 33 | Mask::IS_ASSIGNMENT_OPERATOR,
+    SlashAssign = 35 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
     /// `%=`.
-    PercentAssign = 34 | Mask::IS_ASSIGNMENT_OPERATOR,
+    PercentAssign = 36 | Mask::IS_ASSIGNMENT_OPERATOR | Mask::precedence(Precedence::ASSIGNMENT),
 
     // punctuation
-    Colon = 35,
-    Semicolon = 36,
-    LeftParen = 37,
-    RightParen = 38,
+    Colon = 37,
+    Semicolon = 38,
+    Comma = 39,
+    /// `(`, which is also the infix operator of a call.
+    LeftParen = 40 | Mask::precedence(Precedence::CALL),
+    RightParen = 41,
+    LeftBrace = 42,
+    RightBrace = 43,
+    /// `->`, before the return type of a function.
+    Arrow = 44,
 
     /// The end of the source text.
-    Eof = 39,
+    Eof = 45,
 }
 
 impl TokenKind {
@@ -144,7 +156,8 @@ impl TokenKind {
         (self as u32) & Mask::IS_ASSIGNMENT_OPERATOR != 0
     }
 
-    /// The precedence of the token as a binary operator, or zero when it is not one.
+    /// The precedence of the token as an infix operator, that is a binary or assignment
+    /// operator or the `(` of a call, or zero when it is not one.
     pub const fn precedence(self) -> u8 {
         ((self as u32 >> Mask::PRECEDENCE_SHIFT) & Mask::PRECEDENCE_BITS) as u8
     }
@@ -156,6 +169,8 @@ impl TokenKind {
             TokenKind::Mut => Some("mut"),
             TokenKind::True => Some("true"),
             TokenKind::False => Some("false"),
+            TokenKind::Fn => Some("fn"),
+            TokenKind::Return => Some("return"),
 
             TokenKind::Float64 => Some("Float64"),
             TokenKind::Bool => Some("Bool"),
@@ -184,8 +199,12 @@ impl TokenKind {
             TokenKind::PercentAssign => Some("%="),
             TokenKind::Colon => Some(":"),
             TokenKind::Semicolon => Some(";"),
+            TokenKind::Comma => Some(","),
             TokenKind::LeftParen => Some("("),
             TokenKind::RightParen => Some(")"),
+            TokenKind::LeftBrace => Some("{"),
+            TokenKind::RightBrace => Some("}"),
+            TokenKind::Arrow => Some("->"),
 
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral

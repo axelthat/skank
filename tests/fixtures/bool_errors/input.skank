@@ -1,13 +1,15 @@
-let true = 1;
-let false = 2;
-let Bool = 3;
-let a = true + 1;
-let b = 1 * false;
-let c = -true;
-let d: Float64 = true;
-let e: Bool = 1.5;
-let f = true;
-let g: Bool = f % f;
-let h = -(f + 1) * 2;
-let i: Bool = (1 + 2) - false;
-let j: Bool = -x;
+fn main() {
+    let true = 1;
+    let false = 2;
+    let Bool = 3;
+    let a = true + 1;
+    let b = 1 * false;
+    let c = -true;
+    let d: Float64 = true;
+    let e: Bool = 1.5;
+    let f = true;
+    let g: Bool = f % f;
+    let h = -(f + 1) * 2;
+    let i: Bool = (1 + 2) - false;
+    let j: Bool = -x;
+}

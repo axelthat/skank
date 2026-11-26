@@ -1,53 +1,43 @@
-error: Expected an assignment operator, such as `=`, but found `;`
- --> input.skank:2:2
-  |
-2 | a;
-  |  ^
-
-error: Expected an assignment operator, such as `=`, but found `+`
- --> input.skank:3:3
-  |
-3 | a + 1;
-  |   ^
-
 error: Expected an expression, but found `;`
- --> input.skank:4:5
+ --> input.skank:5:9
   |
-4 | a = ;
-  |     ^
+5 |     a = ;
+  |         ^
 
 error: Expected `;`, but found `b`
- --> input.skank:5:8
+ --> input.skank:6:12
   |
-5 | a += 1 b = 2;
-  |        ^
+6 |     a += 1 b = 2;
+  |            ^
 
-error: Expected `;`, but found `=`
- --> input.skank:6:7
+error: Invalid assignment target
+ --> input.skank:8:5
   |
-6 | a = b = 1;
-  |       ^
-
-error: Expected a statement, but found `1`
- --> input.skank:7:1
-  |
-7 | 1 = 2;
-  | ^
+8 |     1 = 2;
+  |     ^
+  = help: Only a variable can be assigned to
 
 error: Expected an expression, but found `+`
- --> input.skank:8:4
+ --> input.skank:9:8
   |
-8 | a =+ 1;
-  |    ^
+9 |     a =+ 1;
+  |        ^
 
-error: Expected an assignment operator, such as `=`, but found `+`
- --> input.skank:9:3
-  |
-9 | a + = 1;
-  |   ^
+error: Expected an expression, but found `=`
+  --> input.skank:10:9
+   |
+10 |     a + = 1;
+   |         ^
 
 error: Expected `;`, but found end of file
-  --> input.skank:10:6
+  --> input.skank:12:10
    |
-10 | a = 1
-   |      ^
+12 |     a = 1
+   |          ^
+
+error: Expected `}`, but found end of file
+  --> input.skank:12:10
+   |
+12 |     a = 1
+   |          ^
+   = help: Close the function body with `}`

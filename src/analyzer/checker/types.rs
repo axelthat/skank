@@ -10,8 +10,15 @@ impl Checker<'_, '_> {
             Node::BoolType => Type::Bool,
             Node::StringType => Type::String,
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
+            | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
+            | Node::AssignmentExpression(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::IntegerLiteral

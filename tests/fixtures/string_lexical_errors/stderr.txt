@@ -1,124 +1,131 @@
 error: Invalid escape sequence in string literal
- --> input.skank:1:16
+ --> input.skank:2:20
   |
-1 | let unknown = "\q";
-  |                ^^
+2 |     let unknown = "\q";
+  |                    ^^
   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
- --> input.skank:2:13
+ --> input.skank:3:17
   |
-2 | let null = "\0";
-  |             ^^
+3 |     let null = "\0";
+  |                 ^^
   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
- --> input.skank:3:21
+ --> input.skank:4:25
   |
-3 | let single_quote = "\'";
-  |                     ^^
-  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
-
-error: Invalid escape sequence in string literal
- --> input.skank:4:15
-  |
-4 | let dollar = "\$";
-  |               ^^
+4 |     let single_quote = "\'";
+  |                         ^^
   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
  --> input.skank:5:19
   |
-5 | let multi_byte = "\é";
+5 |     let dollar = "\$";
   |                   ^^
   = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
-error: Malformed Unicode escape sequence
- --> input.skank:6:18
+error: Invalid escape sequence in string literal
+ --> input.skank:6:23
   |
-6 | let braceless = "\u41";
-  |                  ^^
+6 |     let multi_byte = "\é";
+  |                       ^^
+  = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
+
+error: Malformed Unicode escape sequence
+ --> input.skank:7:22
+  |
+7 |     let braceless = "\u41";
+  |                      ^^
   = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
 
 error: Malformed Unicode escape sequence
- --> input.skank:7:21
+ --> input.skank:8:25
   |
-7 | let empty_braces = "\u{}";
-  |                     ^^^^
+8 |     let empty_braces = "\u{}";
+  |                         ^^^^
   = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
 
 error: Malformed Unicode escape sequence
- --> input.skank:8:24
+ --> input.skank:9:28
   |
-8 | let too_many_digits = "\u{123456789}";
-  |                        ^^^^^^^^^^^^^
+9 |     let too_many_digits = "\u{123456789}";
+  |                            ^^^^^^^^^^^^^
   = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
 
 error: Malformed Unicode escape sequence
- --> input.skank:9:16
-  |
-9 | let not_hex = "\u{12G4}";
-  |                ^^^^^
-  = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
-
-error: Malformed Unicode escape sequence
-  --> input.skank:10:23
+  --> input.skank:10:20
    |
-10 | let unclosed_brace = "\u{41";
-   |                       ^^^^^
+10 |     let not_hex = "\u{12G4}";
+   |                    ^^^^^
+   = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
+
+error: Malformed Unicode escape sequence
+  --> input.skank:11:27
+   |
+11 |     let unclosed_brace = "\u{41";
+   |                           ^^^^^
    = help: Write 1 to 8 hexadecimal digits between braces, such as `\u{1F600}`
 
 error: Unicode escape sequence is not a valid Unicode scalar value
-  --> input.skank:11:18
+  --> input.skank:12:22
    |
-11 | let too_large = "\u{110000}";
-   |                  ^^^^^^^^^^
+12 |     let too_large = "\u{110000}";
+   |                      ^^^^^^^^^^
    = help: Use a value up to `10FFFF` outside the surrogates `D800` to `DFFF`
 
 error: Unicode escape sequence is not a valid Unicode scalar value
-  --> input.skank:12:18
+  --> input.skank:13:22
    |
-12 | let surrogate = "\u{D800}";
-   |                  ^^^^^^^^
+13 |     let surrogate = "\u{D800}";
+   |                      ^^^^^^^^
    = help: Use a value up to `10FFFF` outside the surrogates `D800` to `DFFF`
 
 error: String literal cannot contain a control character
-  --> input.skank:13:13
+  --> input.skank:14:17
    |
-13 | let tab = "a	b";
-   |             ^
+14 |     let tab = "a	b";
+   |                 ^
    = help: Write it as an escape sequence, such as `\t` or `\u{7}`
 
 error: Invalid escape sequence in string literal
-  --> input.skank:16:25
+  --> input.skank:17:29
    |
-16 | let first_error_only = "\q \u{D800}";
-   |                         ^^
+17 |     let first_error_only = "\q \u{D800}";
+   |                             ^^
    = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Invalid escape sequence in string literal
-  --> input.skank:19:16
+  --> input.skank:20:20
    |
-19 | let skipped = "\q \" \u{41}"; let next = ;
-   |                ^^
+20 |     let skipped = "\q \" \u{41}"; let next = ;
+   |                    ^^
    = help: Use `\n`, `\r`, `\t`, `\"`, `\\`, `\u{...}` or `\(...)`
 
 error: Expected an expression, but found `;`
-  --> input.skank:19:42
+  --> input.skank:20:46
    |
-19 | let skipped = "\q \" \u{41}"; let next = ;
-   |                                          ^
+20 |     let skipped = "\q \" \u{41}"; let next = ;
+   |                                              ^
 
 error: Unterminated string literal
-  --> input.skank:22:20
+  --> input.skank:23:24
    |
-22 | let unterminated = "\q
-   |                    ^^^
+23 |     let unterminated = "\q
+   |                        ^^^
    = help: Add a closing `"` before the end of the line
 
 error: Unterminated string literal
-  --> input.skank:24:22
+  --> input.skank:26:26
    |
-24 | let at_end_of_file = "abc
-   |                      ^^^^
+26 |     let at_end_of_file = "abc
+   |                          ^^^^
    = help: Add a closing `"` before the end of the line
+
+error: Expected `}`, but found end of file
+  --> input.skank:26:25
+   |
+26 |     let at_end_of_file = "abc
+   |                         ^
+   = help: Close the function body with `}`

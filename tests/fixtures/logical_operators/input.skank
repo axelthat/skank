@@ -1,36 +1,38 @@
-let t = true;
-let f = false;
+fn main() {
+    let t = true;
+    let f = false;
 
-// truth tables
-let and_tt = t && t;
-let and_tf = t && f;
-let or_ft = f || t;
-let or_ff = f || f;
-let not_t = !t;
-let not_not_f = !!f;
+    // truth tables
+    let and_tt = t && t;
+    let and_tf = t && f;
+    let or_ft = f || t;
+    let or_ff = f || f;
+    let not_t = !t;
+    let not_not_f = !!f;
 
-// `&&` binds more tightly than `||`, and both more loosely than comparisons
-let mixed = t || f && f;
-let grouped = (t || f) && f;
-let negated = !t || !f && t;
-let compared = 1 < 2 && 3 >= 4 || !(5 == 5);
+    // `&&` binds more tightly than `||`, and both more loosely than comparisons
+    let mixed = t || f && f;
+    let grouped = (t || f) && f;
+    let negated = !t || !f && t;
+    let compared = 1 < 2 && 3 >= 4 || !(5 == 5);
 
-// operands that TypeScript gives literal types, which it rejects in `===`
-let c = 1 < 2;
-let not_literal = !true == true;
-let not_variable = !t == true;
-let not_computed = !c == true;
-let and_variables = (t && f) == true;
-let and_false = (c && false) == true;
-let or_true = (c || true) == false;
-let both_sides = (t && f) != (t || f);
+    // operands that TypeScript gives literal types, which it rejects in `===`
+    let c = 1 < 2;
+    let not_literal = !true == true;
+    let not_variable = !t == true;
+    let not_computed = !c == true;
+    let and_variables = (t && f) == true;
+    let and_false = (c && false) == true;
+    let or_true = (c || true) == false;
+    let both_sides = (t && f) != (t || f);
 
-// a mutable Bool
-let mut flag = false;
-flag = !flag || c;
-flag = flag && !(t == f);
+    // a mutable Bool
+    let mut flag = false;
+    flag = !flag || c;
+    flag = flag && !(t == f);
 
-// names that a target reserves
-let self = !c;
-let this = self == !self;
-let fun = t && !this;
+    // names that a target reserves
+    let self = !c;
+    let this = self == !self;
+    let fun = t && !this;
+}

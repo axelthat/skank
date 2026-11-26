@@ -1,0 +1,77 @@
+// Top-level functions can be declared in any order, so `main` may come first.
+fn main() {
+    // arguments are passed by position, and a returned value may be discarded
+    let sum = add(1, 2);
+    add(sum, 3);
+    let small = is_small(sum);
+    let text = describe(sum, small);
+    noop();
+    (noop());
+
+    // a nested function sees the variables declared before it, and may assign to them
+    let mut total = 0;
+    fn bump(by: Float64) {
+        total += by;
+    }
+    bump(sum);
+    bump(1);
+
+    // nested functions can nest, and their names and parameters may shadow outer ones
+    fn outer(sum: Float64) -> Float64 {
+        let total = "shadowed";
+        fn inner(sum: Float64) -> Float64 {
+            return sum * 2;
+        }
+        return inner(sum) + 1;
+    }
+    total = outer(total);
+
+    // a nested function only takes effect after its declaration, so the first call is to the
+    // top-level `noop`, and the second to the nested one
+    noop();
+    fn noop() {}
+    noop();
+
+    // a local may shadow a top-level function, even `main`
+    let main = 1;
+    let describe = main;
+
+    // any expression can be a statement
+    total;
+    1;
+    "\(text)!";
+    total + 1;
+    -total;
+    !small;
+    (total = 2);
+
+    // locals that are never read, never assigned, or only assigned
+    let unread = 1;
+    let mut never_assigned = 2;
+    let mut only_assigned = 3;
+    only_assigned = never_assigned;
+
+    // statements after `return` are checked but never run
+    return;
+    total = 3;
+    let after = total;
+}
+
+fn add(a: Float64, b: Float64,) -> Float64 {
+    return a + b;
+}
+
+fn is_small(value: Float64) -> Bool {
+    return value < 10;
+}
+
+fn describe(value: Float64, small: Bool) -> String {
+    return "\(value) is small: \(small)";
+}
+
+fn noop() {}
+
+// `main` can be called like any other function.
+fn restart() {
+    main();
+}

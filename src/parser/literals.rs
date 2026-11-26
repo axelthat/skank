@@ -3,7 +3,9 @@ use crate::ast::{Node, NodeIndex, StringInterpolation};
 use crate::token::{Span, Token, TokenKind};
 
 impl Parser<'_> {
-    pub(super) fn parse_binding_identifier(&mut self) -> Option<NodeIndex> {
+    /// Parses the name a declaration introduces. `expected` describes it in the error reported
+    /// when the name is missing, such as "a variable name".
+    pub(super) fn parse_binding_identifier(&mut self, expected: &str) -> Option<NodeIndex> {
         let token = self.current_token;
         if token.kind != TokenKind::Identifier {
             if token.kind.is_keyword() {
@@ -13,7 +15,7 @@ impl Parser<'_> {
                 );
                 self.report(token.span, message, Some("Choose a different name"));
             } else {
-                self.report_expected("a variable name", None);
+                self.report_expected(expected, None);
             }
             return None;
         }

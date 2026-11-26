@@ -4,6 +4,7 @@ mod typescript;
 
 use crate::analyzer::Semantic;
 use crate::ast::{Node, NodeIndex, Tree};
+use crate::keyword::RESERVED_WORD;
 
 /// A language that skank compiles to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,4 +65,52 @@ fn operand(tree: &Tree<'_>, mut node: NodeIndex) -> (NodeIndex, bool) {
         Node::BinaryExpression(_) | Node::UnaryExpression(_)
     );
     (node, is_operation)
+}
+
+/// The statements of the function body at `body` that can run: every statement up to and
+/// including the first `return`. Swift and Kotlin warn about the statements after it, which
+/// skank accepts, so they are not emitted.
+fn reachable_statements<'a>(tree: &'a Tree<'_>, body: NodeIndex) -> &'a [NodeIndex] {
+    let Node::FunctionBody(body) = *tree.node(body) else {
+        unreachable!("not a function body: {body:?}");
+    };
+    let statements = tree.children(body.body);
+    let end = statements
+        .iter()
+        .position(|&statement| matches!(tree.node(statement), Node::ReturnStatement(_)))
+        .map_or(statements.len(), |position| position + 1);
+    &statements[..end]
+}
+
+/// The parameters of the function whose parameter list is at `params`.
+fn parameters<'a>(tree: &'a Tree<'_>, params: NodeIndex) -> &'a [NodeIndex] {
+    let Node::FormalParameters(params) = *tree.node(params) else {
+        unreachable!("not a parameter list: {params:?}");
+    };
+    tree.children(params.items)
+}
+
+/// The width of one level of indentation, which is the same in every target.
+const INDENT: &str = "    ";
+
+/// The name to emit in place of the name at `node`, a binding or a reference, when its symbol
+/// shadows a symbol of an enclosing scope, see [`Symbol::shadows`](crate::analyzer::Symbol).
+///
+/// The targets scope a name differently from skank, where a declaration only takes effect
+/// after it. Swift and TypeScript hoist a nested function to the top of its body, so a call
+/// before it to the function it shadows would call it instead, and TypeScript rejects a
+/// reference before a `let` or `const` anywhere in its block, so a read before it of the
+/// variable it shadows would not compile. So a shadowing symbol gets a name of its own, the
+/// original name followed by [`RESERVED_WORD`] and the symbol id, which no skank name and no
+/// other symbol's name can be.
+fn shadowing_name(tree: &Tree<'_>, semantic: &Semantic, node: NodeIndex) -> Option<String> {
+    let symbol = semantic.node_symbol(node);
+    if symbol.is_null() || !semantic.symbol(symbol).shadows {
+        return None;
+    }
+    Some(format!(
+        "{}{RESERVED_WORD}{}",
+        tree.text(node),
+        symbol.as_u32()
+    ))
 }

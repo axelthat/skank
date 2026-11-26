@@ -136,6 +136,7 @@ impl<'source> Lexer<'source> {
                 _ => self.scan_punctuation(TokenKind::Plus, 1),
             }),
             b'-' => Ok(match self.peek(1) {
+                b'>' => self.scan_punctuation(TokenKind::Arrow, 2),
                 b'=' => self.scan_punctuation(TokenKind::MinusAssign, 2),
                 _ => self.scan_punctuation(TokenKind::Minus, 1),
             }),
@@ -179,8 +180,11 @@ impl<'source> Lexer<'source> {
             }),
             b':' => Ok(self.scan_punctuation(TokenKind::Colon, 1)),
             b';' => Ok(self.scan_punctuation(TokenKind::Semicolon, 1)),
+            b',' => Ok(self.scan_punctuation(TokenKind::Comma, 1)),
             b'(' => Ok(self.scan_punctuation(TokenKind::LeftParen, 1)),
             b')' => Ok(self.scan_punctuation(TokenKind::RightParen, 1)),
+            b'{' => Ok(self.scan_punctuation(TokenKind::LeftBrace, 1)),
+            b'}' => Ok(self.scan_punctuation(TokenKind::RightBrace, 1)),
             b'.' => Err(self.scan_dot()),
             _ => Err(self.scan_unexpected_character()),
         }

@@ -1,12 +1,14 @@
 mod assignments;
 mod expressions;
+mod functions;
 mod statements;
 mod variables;
 
 use std::collections::HashMap;
 
-use super::semantic::{Semantic, Symbol, SymbolId};
-use crate::ast::{Diagnostic, Node, NodeIndex, Tree};
+use super::semantic::{Semantic, Symbol, SymbolId, SymbolKind};
+use crate::ast::{Diagnostic, IndexRange, Node, NodeIndex, Tree};
+use crate::token::Span;
 
 /// The first analysis pass. Creates a symbol for every declaration, resolves every name an
 /// expression reads to its symbol, and reports names that are declared twice or never. It
@@ -14,8 +16,14 @@ use crate::ast::{Diagnostic, Node, NodeIndex, Tree};
 pub(super) struct Binder<'a, 'source> {
     tree: &'a mut Tree<'source>,
     semantic: Semantic,
-    /// The names declared so far, each mapped to its symbol.
-    names: HashMap<&'source str, SymbolId>,
+    /// The scopes enclosing the current node, innermost last, each mapping the names declared
+    /// in it so far to their symbols. The first is the top level, which holds the functions,
+    /// and each function body adds one, which holds its parameters and locals.
+    scopes: Vec<HashMap<&'source str, SymbolId>>,
+    /// Whether the current node can run, which it cannot after a `return` in the same body,
+    /// or anywhere in a function declared there. Reads and assignments are only recorded in
+    /// code that can run, because codegen drops the rest, see [`Semantic::symbol_usage`].
+    reachable: bool,
 }
 
 impl<'a, 'source> Binder<'a, 'source> {
@@ -26,33 +34,130 @@ impl<'a, 'source> Binder<'a, 'source> {
         let mut binder = Binder {
             semantic: Semantic::new(tree.node_count()),
             tree,
-            names: HashMap::new(),
+            scopes: vec![HashMap::new()],
+            reachable: true,
         };
 
-        // Children are read by position because reporting mutates the tree.
+        // Every top-level function is declared before any body is bound, so a function can
+        // call any other, whatever their order. Children are read by position because
+        // reporting mutates the tree.
         for position in 0..program.body.len {
-            let statement = binder.tree.children(program.body)[position as usize];
-            binder.bind_statement(statement);
+            let node = binder.tree.children(program.body)[position as usize];
+            binder.declare_function(node);
+        }
+        binder.check_main(program.body);
+        for position in 0..program.body.len {
+            let node = binder.tree.children(program.body)[position as usize];
+            let Node::FunctionDeclaration(declaration) = *binder.tree.node(node) else {
+                unreachable!("the program holds only functions");
+            };
+            binder.bind_function_body(declaration);
         }
 
         binder.semantic
     }
 
-    /// Creates a symbol for the name at `binding`, or reports a redeclaration when the name
-    /// already has one. A redeclared binding is left without a symbol.
-    fn declare(&mut self, binding: NodeIndex, symbol: Symbol) {
+    /// Creates a symbol for the name at `binding` in the innermost scope, or reports a
+    /// redeclaration when that scope already has the name. A name in an outer scope is
+    /// shadowed instead, which the symbol records. A redeclared binding is left without a
+    /// symbol.
+    fn declare(&mut self, binding: NodeIndex, mut symbol: Symbol) {
         let name = self.tree.text(binding);
+        let scope = self
+            .scopes
+            .last()
+            .expect("the top-level scope is never left");
 
-        if self.names.contains_key(name) {
+        if scope.contains_key(name) {
+            let help = match symbol.kind {
+                SymbolKind::Variable => "Rename this variable",
+                SymbolKind::Parameter => "Rename this parameter",
+                SymbolKind::Function => "Rename this function",
+            };
             self.tree.diagnostics.push(Diagnostic {
                 message: format!("`{name}` is already declared in this scope"),
                 span: self.tree.span(binding),
-                help: Some("Rename this variable"),
+                help: Some(help),
             });
             return;
         }
 
+        let (_, outer_scopes) = self
+            .scopes
+            .split_last()
+            .expect("the top-level scope is never left");
+        symbol.shadows = outer_scopes.iter().any(|scope| scope.contains_key(name));
         let id = self.semantic.add_symbol(symbol, binding);
-        self.names.insert(name, id);
+        self.scopes
+            .last_mut()
+            .expect("the top-level scope is never left")
+            .insert(name, id);
+    }
+
+    /// Reports when the program has no `main` function, which is its entrypoint, or when
+    /// `main` takes parameters or returns a value, which no target's entrypoint can.
+    ///
+    /// A missing `main` is not reported after a syntax error, which may be what dropped it.
+    fn check_main(&mut self, functions: IndexRange) {
+        let Some(&symbol) = self.scopes[0].get("main") else {
+            if !self.tree.diagnostics.is_empty() {
+                return;
+            }
+            // right after the last function, where a new one would go
+            let end = match self.tree.children(functions).last() {
+                Some(&last) => self.tree.span(last).end,
+                None => 0,
+            };
+            self.report(
+                Span { start: end, end },
+                "`main` function is not defined".to_owned(),
+                Some("Add the entrypoint, such as `fn main() {}`"),
+            );
+            return;
+        };
+
+        let declaration = self.semantic.symbol(symbol).declaration;
+        let Node::FunctionDeclaration(declaration) = *self.tree.node(declaration) else {
+            unreachable!("a top-level symbol declares a function");
+        };
+        let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
+            unreachable!("a function has a parameter list");
+        };
+        if params.items.len > 0 {
+            self.report(
+                self.tree.span(declaration.params),
+                "`main` cannot have parameters".to_owned(),
+                Some("Remove the parameters"),
+            );
+        }
+        if !declaration.return_type.is_null() {
+            self.report(
+                self.tree.span(declaration.return_type),
+                "`main` cannot return a value".to_owned(),
+                Some("Remove the return type"),
+            );
+        }
+    }
+
+    /// Records that `symbol` is read, when the current node can run.
+    fn mark_read(&mut self, symbol: SymbolId) {
+        if self.reachable {
+            self.semantic.mark_read(symbol);
+        }
+    }
+
+    /// Records that `symbol` is assigned, when the current node can run.
+    fn mark_assigned(&mut self, symbol: SymbolId) {
+        if self.reachable {
+            self.semantic.mark_assigned(symbol);
+        }
+    }
+
+    fn report(&mut self, span: Span, message: String, help: Option<&'static str>) {
+        self.tree.diagnostics.push(Diagnostic {
+            message,
+            span,
+            help,
+        });
     }
 }

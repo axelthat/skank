@@ -1,5 +1,6 @@
 mod assignments;
 mod expressions;
+mod functions;
 mod statements;
 mod types;
 mod variables;
@@ -13,6 +14,17 @@ use crate::token::Span;
 pub(super) struct Checker<'a, 'source> {
     tree: &'a mut Tree<'source>,
     semantic: &'a mut Semantic,
+    /// The functions enclosing the current node, innermost last.
+    functions: Vec<FunctionContext>,
+}
+
+/// A function whose body is being checked.
+#[derive(Clone, Copy, Debug)]
+struct FunctionContext {
+    /// The function's `BindingIdentifier`, which names it in diagnostics.
+    name: NodeIndex,
+    /// The type a `return` in the body must give, [`Type::Void`] for none.
+    return_type: Type,
 }
 
 impl<'a, 'source> Checker<'a, 'source> {
@@ -20,13 +32,56 @@ impl<'a, 'source> Checker<'a, 'source> {
         let Node::Program(program) = *tree.node(tree.root) else {
             unreachable!("the root is a program");
         };
-        let mut checker = Checker { tree, semantic };
+        let mut checker = Checker {
+            tree,
+            semantic,
+            functions: Vec::new(),
+        };
 
-        // Children are read by position because reporting mutates the tree.
-        for position in 0..program.body.len {
-            let statement = checker.tree.children(program.body)[position as usize];
-            checker.check_statement(statement);
+        // Every top-level signature is checked before any body, so a call can be checked
+        // whatever the order of the functions. Children are read by position because reporting
+        // mutates the tree.
+        for pass in [
+            Checker::check_function_signature,
+            Checker::check_function_body,
+        ] {
+            for position in 0..program.body.len {
+                let node = checker.tree.children(program.body)[position as usize];
+                let Node::FunctionDeclaration(declaration) = *checker.tree.node(node) else {
+                    unreachable!("the program holds only functions");
+                };
+                pass(&mut checker, declaration);
+            }
         }
+    }
+
+    /// The type of the expression at `node`, which is used as a value. An expression that
+    /// produces no value, a void call or an assignment, is reported and typed as an error, so
+    /// the mistake is not reported again where the value is used.
+    fn check_value(&mut self, node: NodeIndex) -> Type {
+        let value_type = self.check_expression(node);
+        if value_type != Type::Void {
+            return value_type;
+        }
+
+        let mut inner = node;
+        while let Node::ParenthesizedExpression(expression) = *self.tree.node(inner) {
+            inner = expression.expression;
+        }
+        let (message, help) = match *self.tree.node(inner) {
+            // Only a call to a function can be void, and its callee is a name.
+            Node::CallExpression(expression) => {
+                let name = self.tree.text(expression.callee);
+                (format!("`{name}` does not return a value"), None)
+            }
+            Node::AssignmentExpression(_) => (
+                "An assignment does not produce a value".to_owned(),
+                Some("Assign in a statement of its own, such as `a = 1;`"),
+            ),
+            _ => unreachable!("only calls and assignments are void: {inner:?}"),
+        };
+        self.report(self.tree.span(node), message, help);
+        Type::Error
     }
 
     /// Reports when a value of `source_type`, produced by `node`, cannot be used where

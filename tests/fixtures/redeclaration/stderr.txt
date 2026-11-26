@@ -1,13 +1,13 @@
 error: `a` is already declared in this scope
- --> input.skank:2:9
+ --> input.skank:3:13
   |
-2 | let mut a = 2.5;
-  |         ^
+3 |     let mut a = 2.5;
+  |             ^
   = help: Rename this variable
 
 error: `a` is already declared in this scope
-  --> input.skank:12:5
+  --> input.skank:13:9
    |
-12 | let a: Float64 = 3;
-   |     ^
+13 |     let a: Float64 = 3;
+   |         ^
    = help: Rename this variable

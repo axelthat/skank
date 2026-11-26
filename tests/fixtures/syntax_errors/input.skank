@@ -1,6 +1,8 @@
-let b;
-let c: = 1;
-let let = 1;
-1;
-let h: Foo = 1;
-let a = 1
+fn main() {
+    let b;
+    let c: = 1;
+    let let = 1;
+    1;
+    let h: Foo = 1;
+    // `main` is left unclosed, so the next statement ends at the end of the file
+    let a = 1

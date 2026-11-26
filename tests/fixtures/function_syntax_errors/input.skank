@@ -1,0 +1,24 @@
+// Only functions can be declared at the top level.
+let top = 1;
+top = 2;
+
+fn missing_colon(a Float64) {}
+fn missing_type(a) {}
+fn missing_comma(a: Float64 b: Float64) {}
+fn colon_return_type(): Float64 { return 1; }
+fn missing_return_type() -> { }
+fn missing_parameter_list {}
+fn () {}
+fn fn() {}
+fn return() {}
+
+fn main() {
+    let a = 1;
+    call(1 2);
+    call(,);
+    // a broken nested function is skipped whole, braces included
+    fn nested(x) {
+        let y = 1;
+    }
+    let b = a;
+}

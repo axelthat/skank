@@ -118,8 +118,13 @@ pub struct Diagnostic {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Node {
     Program(Program),
+    FunctionDeclaration(FunctionDeclaration),
+    FormalParameters(FormalParameters),
+    FormalParameter(FormalParameter),
+    FunctionBody(FunctionBody),
     VariableDeclaration(VariableDeclaration),
-    AssignmentStatement(AssignmentStatement),
+    ReturnStatement(ReturnStatement),
+    ExpressionStatement(ExpressionStatement),
     BindingIdentifier,
     /// A name read as a value, such as `a` in `let b = a + 1;`.
     IdentifierReference,
@@ -141,12 +146,80 @@ pub enum Node {
     StringSegment,
     BinaryExpression(BinaryExpression),
     UnaryExpression(UnaryExpression),
+    AssignmentExpression(AssignmentExpression),
     ParenthesizedExpression(ParenthesizedExpression),
+    CallExpression(CallExpression),
 }
 
 /// The root of a tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
+    /// `FunctionDeclaration`s, the only declarations allowed at the top level.
+    pub body: IndexRange,
+}
+
+/// A function declaration, at the top level or nested in a function body.
+///
+/// ## Example
+/// ```skank
+/// fn add(a: Float64, b: Float64) -> Float64 { return a + b; }
+/// // ^^^ name
+/// //    ^^^^^^^^^^^^^^^^^^^^^^^^ params
+/// //                                ^^^^^^^ return_type
+/// //                                        ^^^^^^^^^^^^^^^^^ body
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FunctionDeclaration {
+    /// A `BindingIdentifier`.
+    pub name: NodeIndex,
+    /// A `FormalParameters`.
+    pub params: NodeIndex,
+    /// Any type. [`NodeIndex::NULL`] when the function returns no value.
+    pub return_type: NodeIndex,
+    /// A `FunctionBody`.
+    pub body: NodeIndex,
+}
+
+/// The parameter list of a function. Its span covers the parentheses.
+///
+/// ## Example
+/// ```skank
+/// fn add(a: Float64, b: Float64) {}
+/// //     ^^^^^^^^^^ items[0]
+/// //                 ^^^^^^^^^^ items[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormalParameters {
+    /// `FormalParameter`s, in source order.
+    pub items: IndexRange,
+}
+
+/// A function parameter, which is positional and immutable, and has no default value.
+///
+/// ## Example
+/// ```skank
+/// fn negate(a: Float64) -> Float64 { return -a; }
+/// //        ^ binding
+/// //           ^^^^^^^ type_annotation
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FormalParameter {
+    /// A `BindingIdentifier`.
+    pub binding: NodeIndex,
+    /// Any type.
+    pub type_annotation: NodeIndex,
+}
+
+/// The body of a function. Its span covers the braces.
+///
+/// ## Example
+/// ```skank
+/// fn main() { let a = 1; a; }
+/// //          ^^^^^^^^^^ body[0]
+/// //                     ^^ body[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FunctionBody {
     /// Any statement.
     pub body: IndexRange,
 }
@@ -172,8 +245,9 @@ pub struct VariableDeclaration {
     pub init: NodeIndex,
 }
 
-/// An assignment to a variable, which must be mutable. Assignments are statements, not
-/// expressions, so they produce no value.
+/// An assignment to a variable, which must be mutable. It is parsed as an expression, as in
+/// yuku, but it produces no value, so the analyzer accepts it only as the expression of an
+/// `ExpressionStatement`.
 ///
 /// ## Example
 /// ```skank
@@ -183,7 +257,7 @@ pub struct VariableDeclaration {
 /// //   ^ value
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AssignmentStatement {
+pub struct AssignmentExpression {
     /// An `IdentifierReference`.
     pub target: NodeIndex,
     pub operator: AssignmentOperator,
@@ -191,7 +265,7 @@ pub struct AssignmentStatement {
     pub value: NodeIndex,
 }
 
-/// The operator of an [`AssignmentStatement`].
+/// The operator of an [`AssignmentExpression`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssignmentOperator {
     /// `=`
@@ -233,6 +307,32 @@ impl AssignmentOperator {
             AssignmentOperator::RemainderAssign => TokenKind::PercentAssign,
         }
     }
+}
+
+/// A `return` statement, which ends the function it is in.
+///
+/// ## Example
+/// ```skank
+/// return a + 1;
+/// //     ^^^^^ argument
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReturnStatement {
+    /// Any expression. [`NodeIndex::NULL`] for a bare `return;`.
+    pub argument: NodeIndex,
+}
+
+/// An expression evaluated for its effect, whose value, if any, is discarded.
+///
+/// ## Example
+/// ```skank
+/// add(1, 2);
+/// // <- expression
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExpressionStatement {
+    /// Any expression.
+    pub expression: NodeIndex,
 }
 
 /// A string literal with expressions interpolated into it, which are converted to text.
@@ -399,4 +499,21 @@ impl UnaryOperator {
 pub struct ParenthesizedExpression {
     /// Any expression.
     pub expression: NodeIndex,
+}
+
+/// A function call, with arguments passed by position.
+///
+/// ## Example
+/// ```skank
+/// add(1, 2)
+/// // <- callee
+/// //  ^ arguments[0]
+/// //     ^ arguments[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CallExpression {
+    /// Any expression. The analyzer accepts only a name that refers to a function.
+    pub callee: NodeIndex,
+    /// Any expressions, in source order.
+    pub arguments: IndexRange,
 }

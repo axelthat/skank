@@ -1,16 +1,32 @@
 use super::Binder;
+use crate::analyzer::semantic::SymbolId;
 use crate::ast::{Diagnostic, Node, NodeIndex};
 
 impl Binder<'_, '_> {
     /// Resolves every name the expression at `node` reads to the symbol it refers to.
     pub(super) fn bind_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
-            Node::IdentifierReference => self.resolve(node),
+            Node::IdentifierReference => {
+                if let Some(symbol) = self.resolve(node) {
+                    self.mark_read(symbol);
+                }
+            }
             Node::BinaryExpression(expression) => {
                 self.bind_expression(expression.left);
                 self.bind_expression(expression.right);
             }
             Node::UnaryExpression(expression) => self.bind_expression(expression.argument),
+            Node::AssignmentExpression(expression) => {
+                self.bind_assignment_expression(expression);
+            }
+            Node::CallExpression(expression) => {
+                self.bind_expression(expression.callee);
+                // Children are read by position because reporting mutates the tree.
+                for position in 0..expression.arguments.len {
+                    let argument = self.tree.children(expression.arguments)[position as usize];
+                    self.bind_expression(argument);
+                }
+            }
             Node::ParenthesizedExpression(expression) => {
                 self.bind_expression(expression.expression);
             }
@@ -27,8 +43,13 @@ impl Binder<'_, '_> {
                 }
             }
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
@@ -37,17 +58,21 @@ impl Binder<'_, '_> {
         }
     }
 
-    /// Records the symbol the name at `reference` refers to, or reports that no earlier
-    /// declaration has that name. An unresolved reference is left without a symbol.
-    fn resolve(&mut self, reference: NodeIndex) {
+    /// Records the symbol the name at `reference` refers to, the one declared in the innermost
+    /// scope that has the name, or reports that no earlier declaration has that name. An
+    /// unresolved reference is left without a symbol.
+    pub(super) fn resolve(&mut self, reference: NodeIndex) -> Option<SymbolId> {
         let name = self.tree.text(reference);
-        match self.names.get(name) {
-            Some(&symbol) => self.semantic.set_node_symbol(reference, symbol),
-            None => self.tree.diagnostics.push(Diagnostic {
+        let symbol = self.scopes.iter().rev().find_map(|scope| scope.get(name));
+        let Some(&symbol) = symbol else {
+            self.tree.diagnostics.push(Diagnostic {
                 message: format!("Cannot find `{name}` in this scope"),
                 span: self.tree.span(reference),
                 help: None,
-            }),
-        }
+            });
+            return None;
+        };
+        self.semantic.set_node_symbol(reference, symbol);
+        Some(symbol)
     }
 }

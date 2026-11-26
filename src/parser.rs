@@ -1,5 +1,6 @@
 mod assignments;
 mod expressions;
+mod functions;
 mod literals;
 mod statements;
 mod types;
@@ -23,6 +24,25 @@ struct Parser<'source> {
     previous_token_end: u32,
     /// Child lists under construction, see [`Parser::with_scratch`].
     scratch: Vec<NodeIndex>,
+    /// The grammar contexts the current token is in, see [`Parser::with_context`].
+    context: Context,
+}
+
+/// Grammar contexts that decide what may be parsed, such as whether `return` is allowed. Each
+/// context is one bit, as yuku packs its context flags.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Context(u8);
+
+impl Context {
+    /// Outside every context, as at the top level.
+    const NONE: Context = Context(0);
+    /// Inside a function body, where `return` is allowed.
+    const IN_FUNCTION: Context = Context(1 << 0);
+
+    /// Whether every context of `other` is set in `self`.
+    const fn contains(self, other: Context) -> bool {
+        self.0 & other.0 == other.0
+    }
 }
 
 impl<'source> Parser<'source> {
@@ -36,6 +56,7 @@ impl<'source> Parser<'source> {
             },
             previous_token_end: 0,
             scratch: Vec::new(),
+            context: Context::NONE,
         }
     }
 
@@ -47,14 +68,22 @@ impl<'source> Parser<'source> {
         let body = self
             .with_scratch(|parser| {
                 while parser.current_token.kind != TokenKind::Eof {
-                    match parser.parse_statement() {
-                        Some(statement) => parser.scratch.push(statement),
-                        None => parser.recover(),
+                    if parser.current_token.kind != TokenKind::Fn {
+                        parser.report_expected(
+                            "a function declaration",
+                            Some("Only functions can be declared at the top level"),
+                        );
+                        parser.recover(None);
+                        continue;
+                    }
+                    match parser.parse_function_declaration() {
+                        Some(declaration) => parser.scratch.push(declaration),
+                        None => parser.recover(None),
                     }
                 }
                 Some(())
             })
-            .expect("a program body recovers from every failed statement");
+            .expect("a program body recovers from every failed declaration");
 
         let span = Span {
             start: 0,
@@ -93,18 +122,48 @@ impl<'source> Parser<'source> {
         Some(token)
     }
 
-    /// Skips tokens after a failed statement until the start of the next one, which follows
-    /// a `;` or begins with `let`. The current token is always skipped, so recovery makes
-    /// progress even when the statement failed on a `let`.
-    fn recover(&mut self) {
+    /// Skips tokens after a failed statement or declaration until the start of the next one,
+    /// which follows a `;` or begins with `let`, `fn` or `return`, or until `terminator`, the
+    /// token that closes the enclosing body, such as the `}` of a function body. The program
+    /// body has no terminator.
+    ///
+    /// Braces are counted, so a block inside the failed statement, such as the body of a
+    /// nested function, is skipped whole instead of its `}` being taken for the terminator. The
+    /// current token is always skipped, so recovery makes progress even when the statement
+    /// failed on a `let`, unless it is the terminator, which is left for the body to consume.
+    fn recover(&mut self, terminator: Option<TokenKind>) {
+        if Some(self.current_token.kind) == terminator {
+            return;
+        }
+        let mut depth: u32 = 0;
         while self.current_token.kind != TokenKind::Eof {
             let skipped = self.current_token.kind;
-            self.previous_token_end = self.current_token.span.end;
-            self.current_token = self.recover_next_token();
-            if skipped == TokenKind::Semicolon || self.current_token.kind == TokenKind::Let {
+            match skipped {
+                TokenKind::LeftBrace => depth += 1,
+                // a stray `}` at the top level closes nothing
+                TokenKind::RightBrace => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            self.skip_token();
+            if depth > 0 {
+                continue;
+            }
+            if skipped == TokenKind::Semicolon {
+                return;
+            }
+            let kind = self.current_token.kind;
+            if Some(kind) == terminator
+                || matches!(kind, TokenKind::Let | TokenKind::Fn | TokenKind::Return)
+            {
                 return;
             }
         }
+    }
+
+    /// Moves past the current token while recovering, skipping any lexical errors silently.
+    fn skip_token(&mut self) {
+        self.previous_token_end = self.current_token.span.end;
+        self.current_token = self.recover_next_token();
     }
 
     // Every lexical error moves the lexer past the offending text, so this loop ends at Eof
@@ -124,6 +183,21 @@ impl<'source> Parser<'source> {
         let checkpoint = self.scratch.len();
         let result = body(self).map(|()| self.tree.add_children(&self.scratch[checkpoint..]));
         self.scratch.truncate(checkpoint);
+        result
+    }
+
+    /// Runs `body` in `context`, which replaces the current contexts rather than adding to
+    /// them, so a context that does not cross into a function body cannot leak into one. The
+    /// previous contexts are restored in both outcomes, even when `body` fails early through `?`.
+    fn with_context<T>(
+        &mut self,
+        context: Context,
+        body: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
+        let saved = self.context;
+        self.context = context;
+        let result = body(self);
+        self.context = saved;
         result
     }
 

@@ -4,11 +4,21 @@ use crate::ast::{Node, NodeIndex};
 impl Checker<'_, '_> {
     pub(super) fn check_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
-            Node::AssignmentStatement(statement) => self.check_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => {
                 self.check_variable_declaration(declaration);
             }
+            Node::FunctionDeclaration(declaration) => self.check_nested_function(declaration),
+            // The value, if any, is discarded, so any type is accepted, Void included.
+            Node::ExpressionStatement(statement) => {
+                self.check_expression(statement.expression);
+            }
+            Node::ReturnStatement(statement) => self.check_return_statement(node, statement),
             Node::Program(_)
+            | Node::AssignmentExpression(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::CallExpression(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::Float64Type

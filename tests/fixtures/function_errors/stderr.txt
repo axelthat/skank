@@ -1,0 +1,168 @@
+error: `add` is already declared in this scope
+  --> input.skank:61:4
+   |
+61 | fn add() {}
+   |    ^^^
+   = help: Rename this function
+
+error: `main` cannot have parameters
+ --> input.skank:2:8
+  |
+2 | fn main(argument: Float64) -> Float64 {
+  |        ^^^^^^^^^^^^^^^^^^^
+  = help: Remove the parameters
+
+error: `main` cannot return a value
+ --> input.skank:2:31
+  |
+2 | fn main(argument: Float64) -> Float64 {
+  |                               ^^^^^^^
+  = help: Remove the return type
+
+error: Cannot find `missing` in this scope
+  --> input.skank:11:5
+   |
+11 |     missing(1);
+   |     ^^^^^^^
+
+error: Cannot find `early` in this scope
+  --> input.skank:24:5
+   |
+24 |     early();
+   |     ^^^^^
+
+error: Cannot find `later` in this scope
+  --> input.skank:27:16
+   |
+27 |         return later;
+   |                ^^^^^
+
+error: `b` is already declared in this scope
+  --> input.skank:39:9
+   |
+39 |     let b = 3;
+   |         ^
+   = help: Rename this variable
+
+error: `same` is already declared in this scope
+  --> input.skank:59:40
+   |
+59 | fn duplicate_parameters(same: Float64, same: Bool) {}
+   |                                        ^^^^
+   = help: Rename this parameter
+
+error: Expected 2 arguments, but found 1
+ --> input.skank:4:5
+  |
+4 |     add(1);
+  |     ^^^^^^
+
+error: Expected 2 arguments, but found 3
+ --> input.skank:5:5
+  |
+5 |     add(1, 2, 3);
+  |     ^^^^^^^^^^^^
+
+error: Type `String` is not assignable to type `Float64`
+ --> input.skank:6:12
+  |
+6 |     add(1, "two");
+  |            ^^^^^
+
+error: `value` is a variable, not a function
+ --> input.skank:8:5
+  |
+8 |     value(2);
+  |     ^^^^^
+
+error: `add` is a function and cannot be used as a value
+ --> input.skank:9:6
+  |
+9 |     (add)(1, 2);
+  |      ^^^
+  = help: Call the function with `()`
+
+error: Only a function can be called
+  --> input.skank:10:5
+   |
+10 |     1(2);
+   |     ^
+
+error: `add` is a function and cannot be used as a value
+  --> input.skank:14:16
+   |
+14 |     let copy = add;
+   |                ^^^
+   = help: Call the function with `()`
+
+error: `noop` does not return a value
+  --> input.skank:17:19
+   |
+17 |     let nothing = noop();
+   |                   ^^^^^^
+
+error: An assignment does not produce a value
+  --> input.skank:19:20
+   |
+19 |     let assigned = (target = 2);
+   |                    ^^^^^^^^^^^^
+   = help: Assign in a statement of its own, such as `a = 1;`
+
+error: An assignment does not produce a value
+  --> input.skank:20:14
+   |
+20 |     target = target = 3;
+   |              ^^^^^^^^^^
+   = help: Assign in a statement of its own, such as `a = 1;`
+
+error: `noop` does not return a value
+  --> input.skank:21:9
+   |
+21 |     add(noop(), 1);
+   |         ^^^^^^
+
+error: Cannot assign to `add`, because it is a function
+  --> input.skank:32:5
+   |
+32 |     add = 1;
+   |     ^^^
+
+error: Cannot assign to `a`, because it is a parameter
+  --> input.skank:38:5
+   |
+38 |     a = 2;
+   |     ^
+
+error: Type `String` is not assignable to type `Float64`
+  --> input.skank:40:12
+   |
+40 |     return "sum";
+   |            ^^^^^
+
+error: Function `noop` does not return a value
+  --> input.skank:44:12
+   |
+44 |     return 1;
+   |            ^
+   = help: Remove the value, or add a return type, such as `-> Float64`
+
+error: Function `no_return` must return a value of type `Bool`
+  --> input.skank:47:19
+   |
+47 | fn no_return() -> Bool {
+   |                   ^^^^
+   = help: Add a `return` statement
+
+error: Function `bare_return` must return a value of type `String`
+  --> input.skank:52:5
+   |
+52 |     return;
+   |     ^^^^^^^
+   = help: Return a value after `return`
+
+error: Function `void_result` does not return a value
+  --> input.skank:56:12
+   |
+56 |     return noop();
+   |            ^^^^^^
+   = help: Remove the value, or add a return type, such as `-> Float64`

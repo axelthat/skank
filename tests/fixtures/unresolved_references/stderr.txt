@@ -1,35 +1,35 @@
 error: Cannot find `b` in this scope
- --> input.skank:1:9
+ --> input.skank:2:13
   |
-1 | let a = b;
-  |         ^
+2 |     let a = b;
+  |             ^
 
 error: Cannot find `c` in this scope
- --> input.skank:2:9
+ --> input.skank:3:13
   |
-2 | let c = c + 1;
-  |         ^
+3 |     let c = c + 1;
+  |             ^
 
 error: Cannot find `e` in this scope
- --> input.skank:3:9
+ --> input.skank:4:13
   |
-3 | let d = e;
-  |         ^
+4 |     let d = e;
+  |             ^
 
 error: Cannot find `g` in this scope
- --> input.skank:5:18
+ --> input.skank:6:22
   |
-5 | let f: Float64 = g;
+6 |     let f: Float64 = g;
+  |                      ^
+
+error: Cannot find `j` in this scope
+ --> input.skank:8:13
+  |
+8 |     let i = j * -j;
+  |             ^
+
+error: Cannot find `j` in this scope
+ --> input.skank:8:18
+  |
+8 |     let i = j * -j;
   |                  ^
-
-error: Cannot find `j` in this scope
- --> input.skank:7:9
-  |
-7 | let i = j * -j;
-  |         ^
-
-error: Cannot find `j` in this scope
- --> input.skank:7:14
-  |
-7 | let i = j * -j;
-  |              ^

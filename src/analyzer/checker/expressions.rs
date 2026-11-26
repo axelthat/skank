@@ -1,5 +1,5 @@
 use super::Checker;
-use crate::analyzer::semantic::Type;
+use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{
     BinaryExpression, BinaryOperator, Node, NodeIndex, StringInterpolation, UnaryExpression,
     UnaryOperator,
@@ -20,12 +20,19 @@ impl Checker<'_, '_> {
             Node::IdentifierReference => self.check_identifier_reference(node),
             Node::BinaryExpression(expression) => self.check_binary_expression(node, expression),
             Node::UnaryExpression(expression) => self.check_unary_expression(node, expression),
+            Node::AssignmentExpression(expression) => self.check_assignment_expression(expression),
+            Node::CallExpression(expression) => self.check_call_expression(node, expression),
             Node::ParenthesizedExpression(expression) => {
                 self.check_expression(expression.expression)
             }
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
@@ -43,16 +50,28 @@ impl Checker<'_, '_> {
         // position because reporting mutates the tree.
         for position in (1..interpolation.parts.len).step_by(2) {
             let expression = self.tree.children(interpolation.parts)[position as usize];
-            self.check_expression(expression);
+            self.check_value(expression);
         }
         Type::String
     }
 
     /// The type of the symbol the reference at `node` refers to. The binder has reported an
     /// unresolved reference already, so it is typed as an error to stay silent from here on.
-    fn check_identifier_reference(&self, node: NodeIndex) -> Type {
+    ///
+    /// A function cannot be read as a value, because skank has no function types, so it can
+    /// only be called, which [`Checker::check_call_expression`] handles without reading it here.
+    fn check_identifier_reference(&mut self, node: NodeIndex) -> Type {
         let symbol = self.semantic.node_symbol(node);
         if symbol.is_null() {
+            return Type::Error;
+        }
+        if self.semantic.symbol(symbol).kind == SymbolKind::Function {
+            let name = self.tree.text(node);
+            self.report(
+                self.tree.span(node),
+                format!("`{name}` is a function and cannot be used as a value"),
+                Some("Call the function with `()`"),
+            );
             return Type::Error;
         }
         // References only resolve to earlier declarations, whose types are checked already.
@@ -77,8 +96,8 @@ impl Checker<'_, '_> {
     /// An operation on operands of any other types is reported and typed as an error, so the
     /// mistake is not reported again where its value is used.
     fn check_binary_expression(&mut self, node: NodeIndex, expression: BinaryExpression) -> Type {
-        let left_type = self.check_expression(expression.left);
-        let right_type = self.check_expression(expression.right);
+        let left_type = self.check_value(expression.left);
+        let right_type = self.check_value(expression.right);
         if left_type == Type::Error || right_type == Type::Error {
             return Type::Error;
         }
@@ -123,7 +142,7 @@ impl Checker<'_, '_> {
     /// Float64 and produces a Float64, and `!` takes a Bool and produces a Bool. Any other
     /// operand is reported and typed as an error, as in [`Checker::check_binary_expression`].
     fn check_unary_expression(&mut self, node: NodeIndex, expression: UnaryExpression) -> Type {
-        let argument_type = self.check_expression(expression.argument);
+        let argument_type = self.check_value(expression.argument);
         if argument_type == Type::Error {
             return Type::Error;
         }

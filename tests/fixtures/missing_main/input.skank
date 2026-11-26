@@ -1,0 +1,4 @@
+// Every program needs a `main` function, its entrypoint.
+fn helper() {}
+
+fn Main() {}

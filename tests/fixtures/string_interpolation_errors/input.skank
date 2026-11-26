@@ -1,13 +1,15 @@
-let count = 3;
-let flag = true;
+fn main() {
+    let count = 3;
+    let flag = true;
 
-let empty = "\()";
-let missing_paren = "\(count count)";
-let unterminated = "a \(count) b;
-let bad_escape_after = "\(count) \q";
-let bad_escape_before = "\q \(count)";
-let operation = "\(count + flag)";
-let unresolved = "\(missing)";
-let assigned: Float64 = "\(count)";
-let added = "\(count)" + 1;
-let ordered = "\(count)" < "4";
+    let empty = "\()";
+    let missing_paren = "\(count count)";
+    let unterminated = "a \(count) b;
+    let bad_escape_after = "\(count) \q";
+    let bad_escape_before = "\q \(count)";
+    let operation = "\(count + flag)";
+    let unresolved = "\(missing)";
+    let assigned: Float64 = "\(count)";
+    let added = "\(count)" + 1;
+    let ordered = "\(count)" < "4";
+}

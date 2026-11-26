@@ -1,7 +1,9 @@
-let a = 1.;
-let b = .5;
-let c = 01;
-let d = 1a;
-let e = 1 @ 2;
-let é = 1;
-let mySkank = 1;
+fn main() {
+    let a = 1.;
+    let b = .5;
+    let c = 01;
+    let d = 1a;
+    let e = 1 @ 2;
+    let é = 1;
+    let mySkank = 1;
+}

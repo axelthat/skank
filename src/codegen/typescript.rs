@@ -1,13 +1,17 @@
 use crate::analyzer::{Semantic, Type};
 use crate::ast::{
-    AssignmentOperator, AssignmentStatement, BinaryExpression, BinaryOperator, Node, NodeIndex,
-    StringInterpolation, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
+    FunctionDeclaration, Node, NodeIndex, ReturnStatement, StringInterpolation, Tree,
+    UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 use crate::keyword::RESERVED_WORD;
 
-/// Generates a TypeScript module. It always ends with `export {};`, which makes TypeScript
-/// treat it as a module whatever the compiler options. A script would share the global scope
-/// with names such as `name` and `length`, which would then be rejected as variable names.
+use super::INDENT;
+
+/// Generates a TypeScript module: every function, followed by a call to `main`. It always ends
+/// with `export {};`, which makes TypeScript treat it as a module whatever the compiler
+/// options. A script would share the global scope with names such as `name` and `length`,
+/// which would then be rejected as names.
 pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -16,10 +20,16 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         tree,
         semantic,
         output: String::with_capacity(tree.source().len()),
+        depth: 0,
     };
-    for &statement in tree.children(program.body) {
-        generator.emit_statement(statement);
+    for &function in tree.children(program.body) {
+        let Node::FunctionDeclaration(declaration) = *tree.node(function) else {
+            unreachable!("the program holds only functions");
+        };
+        generator.emit_function_declaration(declaration);
+        generator.output.push_str("\n\n");
     }
+    generator.output.push_str("main();\n");
     generator.output.push_str("export {};\n");
     generator.output
 }
@@ -28,14 +38,85 @@ struct TypeScript<'a, 'source> {
     tree: &'a Tree<'source>,
     semantic: &'a Semantic,
     output: String,
+    /// The number of blocks enclosing the current statement.
+    depth: u32,
 }
 
 impl TypeScript<'_, '_> {
+    /// Emits a function, without a line break after its closing brace. A function without a
+    /// return type gets none, which TypeScript infers as `void`.
+    fn emit_function_declaration(&mut self, declaration: FunctionDeclaration) {
+        let tree = self.tree;
+        self.output.push_str("function ");
+        self.emit_name(declaration.name);
+        self.output.push('(');
+        for (position, &parameter) in super::parameters(tree, declaration.params)
+            .iter()
+            .enumerate()
+        {
+            let Node::FormalParameter(formal) = *tree.node(parameter) else {
+                unreachable!("a parameter list holds parameters");
+            };
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_name(formal.binding);
+            self.output.push_str(": ");
+            self.emit_type(formal.type_annotation);
+        }
+        self.output.push(')');
+        if !declaration.return_type.is_null() {
+            self.output.push_str(": ");
+            self.emit_type(declaration.return_type);
+        }
+        self.output.push(' ');
+        self.emit_block(declaration.body);
+    }
+
+    /// Emits the braces of a function body around the statements that can run, see
+    /// [`super::reachable_statements`].
+    fn emit_block(&mut self, body: NodeIndex) {
+        let statements = super::reachable_statements(self.tree, body);
+        if statements.is_empty() {
+            self.output.push_str("{}");
+            return;
+        }
+        self.output.push_str("{\n");
+        self.depth += 1;
+        for &statement in statements {
+            self.emit_statement(statement);
+        }
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push('}');
+    }
+
+    fn emit_indent(&mut self) {
+        for _ in 0..self.depth {
+            self.output.push_str(INDENT);
+        }
+    }
+
+    /// Emits a statement on a line of its own.
     fn emit_statement(&mut self, node: NodeIndex) {
+        self.emit_indent();
         match *self.tree.node(node) {
-            Node::AssignmentStatement(statement) => self.emit_assignment_statement(statement),
             Node::VariableDeclaration(declaration) => self.emit_variable_declaration(declaration),
+            Node::FunctionDeclaration(declaration) => {
+                self.emit_function_declaration(declaration);
+                self.output.push('\n');
+            }
+            Node::ExpressionStatement(statement) => {
+                self.emit_expression(statement.expression);
+                self.output.push_str(";\n");
+            }
+            Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::Program(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::CallExpression(_)
+            | Node::AssignmentExpression(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
             | Node::Float64Type
@@ -73,9 +154,18 @@ impl TypeScript<'_, '_> {
         self.output.push_str(";\n");
     }
 
-    fn emit_assignment_statement(&mut self, statement: AssignmentStatement) {
-        self.emit_name(statement.target);
-        self.output.push_str(match statement.operator {
+    fn emit_return_statement(&mut self, statement: ReturnStatement) {
+        self.output.push_str("return");
+        if !statement.argument.is_null() {
+            self.output.push(' ');
+            self.emit_expression(statement.argument);
+        }
+        self.output.push_str(";\n");
+    }
+
+    fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
+        self.emit_name(expression.target);
+        self.output.push_str(match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
             AssignmentOperator::SubtractAssign => " -= ",
@@ -83,13 +173,60 @@ impl TypeScript<'_, '_> {
             AssignmentOperator::DivideAssign => " /= ",
             AssignmentOperator::RemainderAssign => " %= ",
         });
-        self.emit_expression(statement.value);
-        self.output.push_str(";\n");
+        self.emit_expression(expression.value);
+    }
+
+    fn emit_call_expression(&mut self, expression: CallExpression) {
+        let tree = self.tree;
+        self.emit_name(expression.callee);
+        self.output.push('(');
+        for (position, &argument) in tree.children(expression.arguments).iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_expression(argument);
+        }
+        self.output.push(')');
+    }
+
+    /// Emits the type annotation at `node`.
+    fn emit_type(&mut self, node: NodeIndex) {
+        self.output.push_str(match *self.tree.node(node) {
+            Node::Float64Type => "number",
+            Node::BoolType => "boolean",
+            Node::StringType => "string",
+            Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::VariableDeclaration(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
+            | Node::BindingIdentifier
+            | Node::IdentifierReference
+            | Node::IntegerLiteral
+            | Node::FloatLiteral
+            | Node::BooleanLiteral
+            | Node::StringLiteral
+            | Node::StringInterpolation(_)
+            | Node::StringSegment
+            | Node::BinaryExpression(_)
+            | Node::UnaryExpression(_)
+            | Node::AssignmentExpression(_)
+            | Node::ParenthesizedExpression(_)
+            | Node::CallExpression(_) => unreachable!("not a type: {node:?}"),
+        });
     }
 
     /// Emits the name at `node`. TypeScript has no way to escape a reserved word, so one is
-    /// prefixed with the word no skank name may contain, which keeps it from colliding.
+    /// prefixed with the word no skank name may contain, which keeps it from colliding. A name
+    /// whose symbol shadows another is renamed instead, see [`super::shadowing_name`].
     fn emit_name(&mut self, node: NodeIndex) {
+        if let Some(name) = super::shadowing_name(self.tree, self.semantic, node) {
+            self.output.push_str(&name);
+            return;
+        }
         let name = self.tree.text(node);
         if is_reserved(name) {
             self.output.push_str(RESERVED_WORD);
@@ -114,13 +251,20 @@ impl TypeScript<'_, '_> {
             }
             Node::BinaryExpression(expression) => self.emit_binary_expression(expression),
             Node::UnaryExpression(expression) => self.emit_unary_expression(expression),
+            Node::CallExpression(expression) => self.emit_call_expression(expression),
+            Node::AssignmentExpression(expression) => self.emit_assignment_expression(expression),
             // the tree's shape already holds the grouping, see super::operand
             Node::ParenthesizedExpression(expression) => {
                 self.emit_expression(expression.expression)
             }
             Node::Program(_)
+            | Node::FunctionDeclaration(_)
+            | Node::FormalParameters(_)
+            | Node::FormalParameter(_)
+            | Node::FunctionBody(_)
+            | Node::ReturnStatement(_)
+            | Node::ExpressionStatement(_)
             | Node::VariableDeclaration(_)
-            | Node::AssignmentStatement(_)
             | Node::BindingIdentifier
             | Node::Float64Type
             | Node::BoolType
@@ -346,5 +490,6 @@ fn type_name(value_type: Type) -> &'static str {
         Type::Bool => "boolean",
         Type::String => "string",
         Type::Unresolved | Type::Error => unreachable!("codegen runs on error-free trees only"),
+        Type::Void => unreachable!("no value has the type Void"),
     }
 }

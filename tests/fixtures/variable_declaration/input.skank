@@ -1,5 +1,7 @@
-let a = 1;
-let mut b = 1; // Mutable
-let c: Float64 = 1; // Explicit type
-let d = 2.5;
-let mut e: Float64 = 0.25;
+fn main() {
+    let a = 1;
+    let mut b = 1; // Mutable
+    let c: Float64 = 1; // Explicit type
+    let d = 2.5;
+    let mut e: Float64 = 0.25;
+}
