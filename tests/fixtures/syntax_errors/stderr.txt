@@ -1,0 +1,43 @@
+error: Expected `=`, but found `;`
+ --> input.skank:1:6
+  |
+1 | let b;
+  |      ^
+  = help: Initialize the variable, such as `= 0`
+
+error: Expected a type, but found `=`
+ --> input.skank:2:8
+  |
+2 | let c: = 1;
+  |        ^
+
+error: `let` is a reserved keyword and cannot be used as a name
+ --> input.skank:3:5
+  |
+3 | let let = 1;
+  |     ^^^
+  = help: Choose a different name
+
+error: Expected an expression, but found `f`
+ --> input.skank:4:9
+  |
+4 | let e = f;
+  |         ^
+
+error: Expected a statement, but found `g`
+ --> input.skank:5:1
+  |
+5 | g = 1;
+  | ^
+
+error: Expected a type, but found `Foo`
+ --> input.skank:6:8
+  |
+6 | let h: Foo = 1;
+  |        ^^^
+
+error: Expected `;`, but found end of file
+ --> input.skank:7:10
+  |
+7 | let a = 1
+  |          ^

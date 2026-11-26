@@ -1,0 +1,17 @@
+use super::Binder;
+use crate::ast::{Node, NodeIndex};
+
+impl Binder<'_, '_> {
+    pub(super) fn bind_statement(&mut self, node: NodeIndex) {
+        match *self.tree.node(node) {
+            Node::VariableDeclaration(declaration) => {
+                self.bind_variable_declaration(node, declaration);
+            }
+            Node::Program(_)
+            | Node::BindingIdentifier
+            | Node::Float64Type
+            | Node::IntegerLiteral
+            | Node::FloatLiteral => unreachable!("not a statement: {node:?}"),
+        }
+    }
+}

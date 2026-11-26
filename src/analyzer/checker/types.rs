@@ -1,0 +1,17 @@
+use super::Checker;
+use crate::analyzer::semantic::Type;
+use crate::ast::{Node, NodeIndex};
+
+impl Checker<'_, '_> {
+    /// The type a type annotation at `node` names.
+    pub(super) fn resolve_type(&self, node: NodeIndex) -> Type {
+        match *self.tree.node(node) {
+            Node::Float64Type => Type::Float64,
+            Node::Program(_)
+            | Node::VariableDeclaration(_)
+            | Node::BindingIdentifier
+            | Node::IntegerLiteral
+            | Node::FloatLiteral => unreachable!("not a type: {node:?}"),
+        }
+    }
+}

@@ -1,0 +1,48 @@
+error: Float literal must have a digit after the decimal point
+ --> input.skank:1:9
+  |
+1 | let a = 1.;
+  |         ^^
+  = help: Add a digit after the decimal point, such as `1.0`
+
+error: Float literal must have a digit before the decimal point
+ --> input.skank:2:9
+  |
+2 | let b = .5;
+  |         ^^
+  = help: Add a digit before the decimal point, such as `0.5`
+
+error: Numeric literal cannot have leading zeros
+ --> input.skank:3:9
+  |
+3 | let c = 01;
+  |         ^^
+  = help: Remove the leading zeros
+
+error: Identifier cannot immediately follow a numeric literal
+ --> input.skank:4:10
+  |
+4 | let d = 1a;
+  |          ^
+  = help: Add a space between the number and the identifier
+
+error: Unexpected character
+ --> input.skank:5:11
+  |
+5 | let e = 1 @ 2;
+  |           ^
+  = help: Remove this character
+
+error: Unexpected character
+ --> input.skank:6:5
+  |
+6 | let é = 1;
+  |     ^
+  = help: Remove this character
+
+error: Identifier cannot contain the reserved word `skank`
+ --> input.skank:7:5
+  |
+7 | let mySkank = 1;
+  |     ^^^^^^^
+  = help: Choose a name that does not contain `skank` in any letter case

@@ -1,0 +1,102 @@
+use crate::ast::NodeIndex;
+
+/// What the analyzer learned about a tree: the symbol each declaration creates and the type of
+/// each symbol. Every table is indexed by a `u32` id.
+#[derive(Debug)]
+pub struct Semantic {
+    /// Indexed by [`SymbolId`], in declaration order.
+    symbols: Vec<Symbol>,
+    /// Indexed by [`SymbolId`]. Filled by the checker.
+    symbol_types: Vec<Type>,
+    /// Indexed by [`NodeIndex`]. [`SymbolId::NULL`] for nodes that declare nothing.
+    node_symbols: Vec<SymbolId>,
+}
+
+impl Semantic {
+    pub(crate) fn new(node_count: u32) -> Semantic {
+        Semantic {
+            symbols: Vec::new(),
+            symbol_types: Vec::new(),
+            node_symbols: vec![SymbolId::NULL; node_count as usize],
+        }
+    }
+
+    /// The symbol with the given id.
+    pub fn symbol(&self, id: SymbolId) -> Symbol {
+        self.symbols[id.0 as usize]
+    }
+
+    /// The type of the symbol with the given id.
+    pub fn symbol_type(&self, id: SymbolId) -> Type {
+        self.symbol_types[id.0 as usize]
+    }
+
+    /// The symbol declared by `node`, or [`SymbolId::NULL`] when it declares nothing.
+    pub fn node_symbol(&self, node: NodeIndex) -> SymbolId {
+        self.node_symbols[node.as_u32() as usize]
+    }
+
+    /// The number of symbols, which bounds every [`SymbolId`].
+    pub fn symbol_count(&self) -> u32 {
+        self.symbols.len() as u32
+    }
+
+    /// Adds `symbol`, declared by the `binding` node, with its type still unresolved.
+    pub(crate) fn add_symbol(&mut self, symbol: Symbol, binding: NodeIndex) -> SymbolId {
+        let id = u32::try_from(self.symbols.len()).expect("symbol count fits in u32");
+        assert!(id != SymbolId::NULL.0, "symbol count reaches the NULL id");
+        self.symbols.push(symbol);
+        self.symbol_types.push(Type::Unresolved);
+        self.node_symbols[binding.as_u32() as usize] = SymbolId(id);
+        SymbolId(id)
+    }
+
+    pub(crate) fn set_symbol_type(&mut self, id: SymbolId, symbol_type: Type) {
+        debug_assert_eq!(self.symbol_types[id.0 as usize], Type::Unresolved);
+        self.symbol_types[id.0 as usize] = symbol_type;
+    }
+}
+
+/// An index into the symbols of a [`Semantic`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SymbolId(u32);
+
+impl SymbolId {
+    /// Stands in for an absent symbol. It never indexes a symbol.
+    pub const NULL: SymbolId = SymbolId(u32::MAX);
+
+    pub fn is_null(self) -> bool {
+        self == SymbolId::NULL
+    }
+
+    /// The raw id, for side tables that are indexed by symbol.
+    pub fn as_u32(self) -> u32 {
+        self.0
+    }
+}
+
+/// A declared name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Symbol {
+    /// The `VariableDeclaration` that declares the symbol.
+    pub declaration: NodeIndex,
+    pub mutable: bool,
+}
+
+/// The type of a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Type {
+    /// A symbol whose type the checker has not computed yet.
+    Unresolved,
+    Float64,
+}
+
+impl Type {
+    /// The type as written in skank source, for diagnostics.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Type::Unresolved => "unresolved",
+            Type::Float64 => "Float64",
+        }
+    }
+}

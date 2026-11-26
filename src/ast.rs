@@ -1,0 +1,154 @@
+use crate::token::Span;
+
+/// A parsed source file. Nodes refer to each other by [`NodeIndex`], and node text is read
+/// from the source through each node's span.
+#[derive(Debug)]
+pub struct Tree<'source> {
+    /// The source text the tree was parsed from.
+    source: &'source str,
+    /// The [`Program`] node. Set once parsing finishes.
+    pub root: NodeIndex,
+    /// Errors found while building the tree.
+    pub diagnostics: Vec<Diagnostic>,
+    // Nodes and spans are stored separately so that a pass reading only one of them
+    // does not pull the other into cache.
+    nodes: Vec<Node>,
+    spans: Vec<Span>,
+    /// Children of variadic nodes, addressed by [`IndexRange`].
+    children: Vec<NodeIndex>,
+}
+
+impl<'source> Tree<'source> {
+    pub(crate) fn new(source: &'source str) -> Tree<'source> {
+        Tree {
+            source,
+            root: NodeIndex::NULL,
+            diagnostics: Vec::new(),
+            nodes: Vec::new(),
+            spans: Vec::new(),
+            children: Vec::new(),
+        }
+    }
+
+    /// The number of nodes, which bounds every [`NodeIndex`] in the tree.
+    pub fn node_count(&self) -> u32 {
+        self.nodes.len() as u32
+    }
+
+    /// The node at `index`.
+    pub fn node(&self, index: NodeIndex) -> &Node {
+        &self.nodes[index.0 as usize]
+    }
+
+    /// The source span of the node at `index`.
+    pub fn span(&self, index: NodeIndex) -> Span {
+        self.spans[index.0 as usize]
+    }
+
+    /// The source text the tree was parsed from.
+    pub fn source(&self) -> &'source str {
+        self.source
+    }
+
+    /// The source text the node at `index` covers.
+    pub fn text(&self, index: NodeIndex) -> &'source str {
+        let span = self.span(index);
+        &self.source[span.start as usize..span.end as usize]
+    }
+
+    /// The children addressed by `range`.
+    pub fn children(&self, range: IndexRange) -> &[NodeIndex] {
+        &self.children[range.start as usize..(range.start + range.len) as usize]
+    }
+
+    pub(crate) fn add_node(&mut self, node: Node, span: Span) -> NodeIndex {
+        let index = u32::try_from(self.nodes.len()).expect("node count fits in u32");
+        assert!(
+            index != NodeIndex::NULL.0,
+            "node count reaches the NULL index"
+        );
+        self.nodes.push(node);
+        self.spans.push(span);
+        NodeIndex(index)
+    }
+
+    pub(crate) fn add_children(&mut self, list: &[NodeIndex]) -> IndexRange {
+        let start = u32::try_from(self.children.len()).expect("total child count fits in u32");
+        let len = u32::try_from(list.len()).expect("child count fits in u32");
+        self.children.extend_from_slice(list);
+        IndexRange { start, len }
+    }
+}
+
+/// An index into the nodes of a [`Tree`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeIndex(u32);
+
+impl NodeIndex {
+    /// Stands in for an absent optional child. It never indexes a node.
+    pub const NULL: NodeIndex = NodeIndex(u32::MAX);
+
+    pub fn is_null(self) -> bool {
+        self == NodeIndex::NULL
+    }
+
+    /// The raw index, for side tables that are indexed by node.
+    pub fn as_u32(self) -> u32 {
+        self.0
+    }
+}
+
+/// A run of child indices stored contiguously in a [`Tree`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IndexRange {
+    pub start: u32,
+    pub len: u32,
+}
+
+/// An error found in the source, located by span.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub message: String,
+    pub span: Span,
+    /// A suggestion for how to fix the error.
+    pub help: Option<&'static str>,
+}
+
+/// A node. Its source span is stored separately, see [`Tree::span`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Node {
+    Program(Program),
+    VariableDeclaration(VariableDeclaration),
+    BindingIdentifier,
+    Float64Type,
+    IntegerLiteral,
+    FloatLiteral,
+}
+
+/// The root of a tree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Program {
+    /// Any statement.
+    pub body: IndexRange,
+}
+
+/// A variable declaration.
+///
+/// ## Example
+/// ```skank
+/// let mut a: Float64 = 1;
+/// //  ^^^ mutable
+/// //      ^ binding
+/// //         ^^^^^^^ type_annotation
+/// //                   ^ init
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VariableDeclaration {
+    pub mutable: bool,
+    /// A `BindingIdentifier`.
+    pub binding: NodeIndex,
+    /// Any type. [`NodeIndex::NULL`] when the type is inferred from `init`.
+    pub type_annotation: NodeIndex,
+    /// Any expression.
+    pub init: NodeIndex,
+}
