@@ -4,9 +4,10 @@ on: push
 
 jobs:
   test:
-    # setup-swift does not support Ubuntu 26.04, which ubuntu-latest now is.
+    # Pinned so that the Swift archive and the packages it needs match the runner's Ubuntu.
     runs-on: ubuntu-24.04
     env:
+      SWIFT_VERSION: 6.4.2
       KOTLIN_VERSION: 2.4.21
     steps:
       - uses: actions/checkout@v7
@@ -15,9 +16,24 @@ jobs:
 
       # Fixtures compare target compiler output exactly, so each toolchain is pinned to the
       # version the expected output was recorded with.
-      - uses: swift-actions/setup-swift@v2
-        with:
-          swift-version: "6.4.2"
+      # setup-swift only knows the Swift versions it was released with, so the official
+      # release archive is installed directly.
+      - name: Install Swift
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq binutils git gnupg2 libc6-dev libcurl4-openssl-dev \
+            libedit2 libgcc-13-dev libncurses-dev libpython3-dev libsqlite3-0 \
+            libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata unzip zlib1g-dev
+          release="swift-$SWIFT_VERSION-RELEASE"
+          archive="$release-ubuntu24.04.tar.gz"
+          url="https://download.swift.org/swift-$SWIFT_VERSION-release/ubuntu2404/$release"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "$url/$archive"
+          curl -fsSL -o "$RUNNER_TEMP/$archive.sig" "$url/$archive.sig"
+          curl -fsSL https://www.swift.org/keys/all-keys.asc | gpg --import -
+          gpg --verify "$RUNNER_TEMP/$archive.sig" "$RUNNER_TEMP/$archive"
+          mkdir "$RUNNER_TEMP/swift"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/swift" --strip-components 1
+          echo "$RUNNER_TEMP/swift/usr/bin" >> "$GITHUB_PATH"
 
       - uses: actions/setup-java@v6
         with:
