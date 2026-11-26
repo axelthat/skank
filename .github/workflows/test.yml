@@ -4,7 +4,8 @@ on: push
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # setup-swift does not support Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     env:
       KOTLIN_VERSION: 2.4.21
     steps:
