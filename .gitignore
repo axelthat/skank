@@ -1,2 +1,9 @@
 /target
 yuku/
+# runtime build output
+/runtime/kotlin/.gradle/
+/runtime/kotlin/.kotlin/
+/runtime/kotlin/build/
+/runtime/swift/.build/
+/runtime/ts/dist/
+/runtime/ts/node_modules/
