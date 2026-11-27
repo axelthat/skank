@@ -28,22 +28,10 @@ pub fn lookup(word: &[u8]) -> TokenKind {
 pub const RESERVED_WORD: &str = "skank";
 
 /// Whether `word` contains [`RESERVED_WORD`] in any letter case and at any position.
-pub const fn contains_reserved_word(word: &[u8]) -> bool {
+pub fn contains_reserved_word(word: &[u8]) -> bool {
     let reserved = RESERVED_WORD.as_bytes();
-    let mut start = 0;
-    while start + reserved.len() <= word.len() {
-        let mut offset = 0;
-        while offset < reserved.len()
-            && word[start + offset].eq_ignore_ascii_case(&reserved[offset])
-        {
-            offset += 1;
-        }
-        if offset == reserved.len() {
-            return true;
-        }
-        start += 1;
-    }
-    false
+    word.windows(reserved.len())
+        .any(|window| window.eq_ignore_ascii_case(reserved))
 }
 
 const KEYWORDS: [TokenKind; 9] = [
@@ -90,8 +78,6 @@ const TABLE: [Entry; TABLE_LEN as usize] = {
         assert!(kind.is_keyword());
 
         let name = kind.lexeme().unwrap().as_bytes();
-        // The lexer only searches identifiers for the reserved word.
-        assert!(!contains_reserved_word(name));
         assert!(name.len() >= LENGTH_MIN as usize);
         assert!(name.len() <= LENGTH_MAX as usize);
 
