@@ -4,7 +4,6 @@ mod typescript;
 
 use crate::analyzer::Semantic;
 use crate::ast::{Node, NodeIndex, Tree};
-use crate::keyword::RESERVED_WORD;
 
 /// A language that skank compiles to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,25 +91,3 @@ fn parameters<'a>(tree: &'a Tree<'_>, params: NodeIndex) -> &'a [NodeIndex] {
 
 /// The width of one level of indentation, which is the same in every target.
 const INDENT: &str = "    ";
-
-/// The name to emit in place of the name at `node`, a binding or a reference, when its symbol
-/// shadows a symbol of an enclosing scope, see [`Symbol::shadows`](crate::analyzer::Symbol).
-///
-/// The targets scope a name differently from skank, where a declaration only takes effect
-/// after it. Swift and TypeScript hoist a nested function to the top of its body, so a call
-/// before it to the function it shadows would call it instead, and TypeScript rejects a
-/// reference before a `let` or `const` anywhere in its block, so a read before it of the
-/// variable it shadows would not compile. So a shadowing symbol gets a name of its own, the
-/// original name followed by [`RESERVED_WORD`] and the symbol id, which no skank name and no
-/// other symbol's name can be.
-fn shadowing_name(tree: &Tree<'_>, semantic: &Semantic, node: NodeIndex) -> Option<String> {
-    let symbol = semantic.node_symbol(node);
-    if symbol.is_null() || !semantic.symbol(symbol).shadows {
-        return None;
-    }
-    Some(format!(
-        "{}{RESERVED_WORD}{}",
-        tree.text(node),
-        symbol.as_u32()
-    ))
-}

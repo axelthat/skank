@@ -17,7 +17,6 @@ impl Binder<'_, '_> {
             declaration: node,
             kind: SymbolKind::Variable,
             mutable: declaration.mutable,
-            shadows: false,
         };
         self.declare(declaration.binding, symbol);
     }

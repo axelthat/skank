@@ -220,13 +220,8 @@ impl TypeScript<'_, '_> {
     }
 
     /// Emits the name at `node`. TypeScript has no way to escape a reserved word, so one is
-    /// prefixed with the word no skank name may contain, which keeps it from colliding. A name
-    /// whose symbol shadows another is renamed instead, see [`super::shadowing_name`].
+    /// prefixed with the word no skank name may contain, which keeps it from colliding.
     fn emit_name(&mut self, node: NodeIndex) {
-        if let Some(name) = super::shadowing_name(self.tree, self.semantic, node) {
-            self.output.push_str(&name);
-            return;
-        }
         let name = self.tree.text(node);
         if is_reserved(name) {
             self.output.push_str(RESERVED_WORD);

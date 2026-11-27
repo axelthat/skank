@@ -126,9 +126,6 @@ pub struct Symbol {
     pub kind: SymbolKind,
     /// Whether the symbol can be assigned to, which only a `let mut` variable can.
     pub mutable: bool,
-    /// Whether the symbol shadows a symbol of the same name in an enclosing scope, which the
-    /// binder computes when it declares the symbol.
-    pub shadows: bool,
 }
 
 /// Where a [`Symbol`] is used in code that can run, which codegen needs because Swift warns

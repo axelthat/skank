@@ -212,13 +212,8 @@ impl Swift<'_, '_> {
         self.output.push(')');
     }
 
-    /// Emits the name at `node`, in backticks when Swift reserves it, or renamed when its
-    /// symbol shadows another, see [`super::shadowing_name`].
+    /// Emits the name at `node`, in backticks when Swift reserves it.
     fn emit_name(&mut self, node: NodeIndex) {
-        if let Some(name) = super::shadowing_name(self.tree, self.semantic, node) {
-            self.output.push_str(&name);
-            return;
-        }
         let name = self.tree.text(node);
         if is_reserved(name) {
             self.output.push('`');

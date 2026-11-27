@@ -12,7 +12,6 @@ impl Binder<'_, '_> {
             declaration: node,
             kind: SymbolKind::Function,
             mutable: false,
-            shadows: false,
         };
         self.declare(declaration.name, symbol);
     }
@@ -30,8 +29,7 @@ impl Binder<'_, '_> {
         self.bind_function_body(declaration);
     }
 
-    /// Binds the parameters and statements of a function in a new scope, where they may shadow
-    /// the names of enclosing scopes.
+    /// Binds the parameters and statements of a function in a new scope.
     pub(super) fn bind_function_body(&mut self, declaration: FunctionDeclaration) {
         self.scopes.push(Default::default());
 
@@ -48,7 +46,6 @@ impl Binder<'_, '_> {
                 declaration: parameter,
                 kind: SymbolKind::Parameter,
                 mutable: false,
-                shadows: false,
             };
             self.declare(formal.binding, symbol);
         }
