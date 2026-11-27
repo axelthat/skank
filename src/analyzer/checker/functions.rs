@@ -1,4 +1,5 @@
 use super::{Checker, FunctionContext};
+use crate::analyzer::always_returns;
 use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{CallExpression, FunctionDeclaration, Node, NodeIndex, ReturnStatement};
 
@@ -23,8 +24,7 @@ impl Checker<'_, '_> {
     }
 
     /// Computes the type of every parameter and checks every statement of the function. A
-    /// function with a return type must return a value. With no control flow yet, it does
-    /// exactly when a `return` is one of its statements.
+    /// function with a return type must return a value on every path, see [`always_returns`].
     ///
     /// A method's `self` has the type of the struct of its `impl` block.
     pub(super) fn check_function_body(&mut self, declaration: FunctionDeclaration) {
@@ -53,32 +53,16 @@ impl Checker<'_, '_> {
             name: declaration.name,
             return_type,
         });
-        let Node::FunctionBody(body) = *self.tree.node(declaration.body) else {
+        let Node::BlockStatement(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        // The statements after a `return` cannot run, as in the binder. The body starts as
-        // reachable as the function's declaration is. Children are read by position because
-        // reporting mutates the tree.
-        let reachable = self.reachable;
-        for position in 0..body.body.len {
-            let statement = self.tree.children(body.body)[position as usize];
-            self.check_statement(statement);
-            if matches!(self.tree.node(statement), Node::ReturnStatement(_)) {
-                self.reachable = false;
-            }
-        }
-        self.reachable = reachable;
+        self.check_statements(body.body);
         self.functions.pop();
 
         if return_type == Type::Void {
             return;
         }
-        let returns = self
-            .tree
-            .children(body.body)
-            .iter()
-            .any(|&statement| matches!(self.tree.node(statement), Node::ReturnStatement(_)));
-        if !returns {
+        if !always_returns(self.tree, declaration.body) {
             let name = self.tree.text(declaration.name);
             self.report(
                 self.tree.span(declaration.return_type),

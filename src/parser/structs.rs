@@ -35,7 +35,7 @@ impl Parser<'_> {
             self.report_expected("`,` or `}` in the struct fields", None);
             return None;
         }
-        let end = self.close_declaration();
+        let end = self.close_braces();
 
         let span = Span { start, end };
         let declaration = StructDeclaration { name, fields };
@@ -116,7 +116,7 @@ impl Parser<'_> {
                 Some(())
             })
         })?;
-        let end = self.close_declaration();
+        let end = self.close_braces();
 
         let span = Span { start, end };
         let declaration = ImplDeclaration { target, methods };

@@ -2,7 +2,7 @@ mod kotlin;
 mod swift;
 mod typescript;
 
-use crate::analyzer::{Semantic, StructId, SymbolKind, Type};
+use crate::analyzer::{Semantic, StructId, SymbolKind, Type, always_returns};
 use crate::ast::{FunctionDeclaration, Node, NodeIndex, SelfParameter, Tree};
 
 /// A language that skank compiles to.
@@ -66,17 +66,18 @@ fn operand(tree: &Tree<'_>, mut node: NodeIndex) -> (NodeIndex, bool) {
     (node, is_operation)
 }
 
-/// The statements of the function body at `body` that can run: every statement up to and
-/// including the first `return`. Swift and Kotlin warn about the statements after it, which
-/// skank accepts, so they are not emitted.
-fn reachable_statements<'a>(tree: &'a Tree<'_>, body: NodeIndex) -> &'a [NodeIndex] {
-    let Node::FunctionBody(body) = *tree.node(body) else {
-        unreachable!("not a function body: {body:?}");
+/// The statements of the block at `block`, a function body or a branch of an `if`, that can
+/// run: every statement up to and including the first that always returns, see
+/// [`always_returns`]. Swift warns about the statements after it, which skank accepts, so they
+/// are not emitted.
+fn reachable_statements<'a>(tree: &'a Tree<'_>, block: NodeIndex) -> &'a [NodeIndex] {
+    let Node::BlockStatement(block) = *tree.node(block) else {
+        unreachable!("not a block: {block:?}");
     };
-    let statements = tree.children(body.body);
+    let statements = tree.children(block.body);
     let end = statements
         .iter()
-        .position(|&statement| matches!(tree.node(statement), Node::ReturnStatement(_)))
+        .position(|&statement| always_returns(tree, statement))
         .map_or(statements.len(), |position| position + 1);
     &statements[..end]
 }

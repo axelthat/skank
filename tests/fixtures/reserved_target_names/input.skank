@@ -20,7 +20,6 @@ fn main() {
     let mut deinit = 17;
     let delete = 18;
     let mut do = 19;
-    let else = 20;
     let mut enum = 21;
     let eval = 22;
     let mut export = 23;
@@ -34,7 +33,6 @@ fn main() {
     let func = 32;
     let mut function = 33;
     let guard = 34;
-    let mut if = 35;
     let implements = 36;
     let mut import = 37;
     let in = 38;

@@ -30,3 +30,25 @@ pub(crate) fn assignment_root(tree: &Tree<'_>, mut target: NodeIndex) -> NodeInd
         }
     }
 }
+
+/// Whether the statement at `statement` returns on every path through it, so the statements
+/// after it cannot run: a `return`, a block with such a statement, or an `if` with an `else`
+/// whose every branch returns.
+///
+/// Only the structure counts, not the values of the conditions, as in Kotlin, which rejects a
+/// function whose only `return` is in `if (true) { ... }`.
+pub(crate) fn always_returns(tree: &Tree<'_>, statement: NodeIndex) -> bool {
+    match *tree.node(statement) {
+        Node::ReturnStatement(_) => true,
+        Node::BlockStatement(block) => tree
+            .children(block.body)
+            .iter()
+            .any(|&statement| always_returns(tree, statement)),
+        Node::IfStatement(statement) => {
+            !statement.alternate.is_null()
+                && always_returns(tree, statement.consequent)
+                && always_returns(tree, statement.alternate)
+        }
+        _ => false,
+    }
+}

@@ -125,9 +125,10 @@ pub enum Node {
     FormalParameters(FormalParameters),
     SelfParameter(SelfParameter),
     FormalParameter(FormalParameter),
-    FunctionBody(FunctionBody),
     VariableDeclaration(VariableDeclaration),
     ReturnStatement(ReturnStatement),
+    IfStatement(IfStatement),
+    BlockStatement(BlockStatement),
     ExpressionStatement(ExpressionStatement),
     BindingIdentifier,
     /// A name read as a value, such as `a` in `let b = a + 1;`. The analyzer also accepts the
@@ -244,7 +245,7 @@ pub struct FunctionDeclaration {
     pub params: NodeIndex,
     /// Any type. [`NodeIndex::NULL`] when the function returns no value.
     pub return_type: NodeIndex,
-    /// A `FunctionBody`.
+    /// A `BlockStatement`.
     pub body: NodeIndex,
 }
 
@@ -298,20 +299,6 @@ pub struct FormalParameter {
     pub binding: NodeIndex,
     /// Any type.
     pub type_annotation: NodeIndex,
-}
-
-/// The body of a function. Its span covers the braces.
-///
-/// ## Example
-/// ```skank
-/// fn main() { let a = 1; a; }
-/// //          ^^^^^^^^^^ body[0]
-/// //                     ^^ body[1]
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FunctionBody {
-    /// Any statement.
-    pub body: IndexRange,
 }
 
 /// A variable declaration.
@@ -412,6 +399,44 @@ impl AssignmentOperator {
 pub struct ReturnStatement {
     /// Any expression. [`NodeIndex::NULL`] for a bare `return;`.
     pub argument: NodeIndex,
+}
+
+/// An `if` statement, which runs its consequent when its test is true, and its alternate,
+/// if any, otherwise. Braces are always required, and parentheses around the test are
+/// optional, as in Rust. Its span ends with the last block of the chain.
+///
+/// ## Example
+/// ```skank
+/// if a > 0 { b = 1; } else if a < 0 { b = -1; } else { b = 0; }
+/// // ^^^^^ test
+/// //       ^^^^^^^^^^ consequent
+/// //                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ alternate
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IfStatement {
+    /// Any expression. It is never a struct literal, unless parenthesized, because the `{`
+    /// after a name would be taken for the start of the consequent.
+    pub test: NodeIndex,
+    /// A `BlockStatement`.
+    pub consequent: NodeIndex,
+    /// A `BlockStatement` for `else { ... }`, or an `IfStatement` for `else if`.
+    /// [`NodeIndex::NULL`] when there is no `else`.
+    pub alternate: NodeIndex,
+}
+
+/// Statements in braces: the body of a function, or the consequent or alternate of an
+/// `IfStatement`. Its span covers the braces.
+///
+/// ## Example
+/// ```skank
+/// fn main() { let a = 1; a; }
+/// //          ^^^^^^^^^^ body[0]
+/// //                     ^^ body[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlockStatement {
+    /// Any statement.
+    pub body: IndexRange,
 }
 
 /// An expression evaluated for its effect, whose value, if any, is discarded.

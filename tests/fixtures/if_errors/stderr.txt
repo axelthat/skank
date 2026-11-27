@@ -1,0 +1,77 @@
+error: `a` is already declared in an enclosing scope
+  --> input.skank:50:13
+   |
+50 |         let a = 2;
+   |             ^
+   = help: Rename this variable
+
+error: Cannot find `c` in this scope
+  --> input.skank:53:5
+   |
+53 |     c;
+   |     ^
+
+error: Function `withoutElse` must return a value of type `Float64`
+ --> input.skank:9:31
+  |
+9 | fn withoutElse(a: Float64) -> Float64 {
+  |                               ^^^^^^^
+  = help: Add a `return` statement
+
+error: Function `chainWithoutElse` must return a value of type `Float64`
+  --> input.skank:15:36
+   |
+15 | fn chainWithoutElse(a: Float64) -> Float64 {
+   |                                    ^^^^^^^
+   = help: Add a `return` statement
+
+error: Function `branchWithoutReturn` must return a value of type `Float64`
+  --> input.skank:23:39
+   |
+23 | fn branchWithoutReturn(a: Float64) -> Float64 {
+   |                                       ^^^^^^^
+   = help: Add a `return` statement
+
+error: Function `alwaysTrue` must return a value of type `Float64`
+  --> input.skank:29:20
+   |
+29 | fn alwaysTrue() -> Float64 {
+   |                    ^^^^^^^
+   = help: Add a `return` statement
+
+error: The condition of an `if` must be of type `Bool`, but found type `Float64`
+  --> input.skank:39:8
+   |
+39 |     if a {}
+   |        ^
+
+error: The condition of an `if` must be of type `Bool`, but found type `String`
+  --> input.skank:40:8
+   |
+40 |     if "true" {}
+   |        ^^^^^^
+
+error: The condition of an `if` must be of type `Bool`, but found type `Point`
+  --> input.skank:41:8
+   |
+41 |     if p {}
+   |        ^
+
+error: The condition of an `if` must be of type `Bool`, but found type `Float64`
+  --> input.skank:42:25
+   |
+42 |     if a > 0 {} else if a {}
+   |                         ^
+
+error: `nothing` does not return a value
+  --> input.skank:44:8
+   |
+44 |     if nothing() {}
+   |        ^^^^^^^^^
+
+error: An assignment does not produce a value
+  --> input.skank:46:8
+   |
+46 |     if b = false {}
+   |        ^^^^^^^^^
+   = help: Assign in a statement of its own, such as `a = 1;`

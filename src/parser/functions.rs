@@ -1,7 +1,6 @@
 use super::{AMPERSAND_HELP, Context, Parser};
 use crate::ast::{
-    FormalParameter, FormalParameters, FunctionBody, FunctionDeclaration, Node, NodeIndex,
-    SelfParameter,
+    FormalParameter, FormalParameters, FunctionDeclaration, Node, NodeIndex, SelfParameter,
 };
 use crate::token::{Span, TokenKind};
 
@@ -37,7 +36,13 @@ impl Parser<'_> {
             }
         }
 
-        let body = self.with_context(Context::IN_FUNCTION, Self::parse_function_body)?;
+        if self.current_token.kind != TokenKind::LeftBrace {
+            self.report_expected("`{` to start the function body", None);
+            return None;
+        }
+        let body = self.with_context(Context::IN_FUNCTION, |parser| {
+            parser.parse_block_statement("`}` to close the function body")
+        })?;
 
         let declaration = FunctionDeclaration {
             name,
@@ -174,39 +179,5 @@ impl Parser<'_> {
             type_annotation,
         };
         Some(self.tree.add_node(Node::FormalParameter(parameter), span))
-    }
-
-    /// Parses `{ statements }`. A failed statement is reported and skipped, see
-    /// [`Parser::recover`], so one mistake does not hide the rest of the body.
-    fn parse_function_body(&mut self) -> Option<NodeIndex> {
-        let start = self
-            .expect(TokenKind::LeftBrace, "`{` to start the function body", None)?
-            .span
-            .start;
-
-        let body = self.with_scratch(|parser| {
-            while !matches!(
-                parser.current_token.kind,
-                TokenKind::RightBrace | TokenKind::Eof
-            ) {
-                match parser.parse_statement() {
-                    Some(statement) => parser.scratch.push(statement),
-                    None => parser.recover(Some(TokenKind::RightBrace)),
-                }
-            }
-            if parser.current_token.kind == TokenKind::Eof {
-                parser.report_expected("`}` to close the function body", None);
-                return None;
-            }
-            Some(())
-        })?;
-
-        let end = self.close_declaration();
-
-        let span = Span { start, end };
-        Some(
-            self.tree
-                .add_node(Node::FunctionBody(FunctionBody { body }), span),
-        )
     }
 }

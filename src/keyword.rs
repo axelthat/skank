@@ -34,7 +34,7 @@ pub fn contains_reserved_word(word: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(reserved))
 }
 
-const KEYWORDS: [TokenKind; 12] = [
+const KEYWORDS: [TokenKind; 14] = [
     TokenKind::Let,
     TokenKind::Mut,
     TokenKind::True,
@@ -44,6 +44,8 @@ const KEYWORDS: [TokenKind; 12] = [
     TokenKind::Struct,
     TokenKind::Impl,
     TokenKind::SelfValue,
+    TokenKind::If,
+    TokenKind::Else,
     TokenKind::Float64,
     TokenKind::Bool,
     TokenKind::String,

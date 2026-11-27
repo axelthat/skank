@@ -1,0 +1,113 @@
+struct Point {
+    x: Float64,
+}
+
+impl Point {
+    // an `if` in a method, reading `self`
+    fn sign(&self) -> Float64 {
+        if self.x > 0 {
+            return 1;
+        } else if self.x < 0 {
+            return -1;
+        } else {
+            return 0;
+        }
+    }
+
+    // an `if` in a method that changes `self`
+    fn clamp(&mut self, limit: Float64) {
+        if self.x > limit {
+            self.x = limit;
+        }
+    }
+}
+
+// Every branch returns, so the function needs no `return` after the `if`, and the statement
+// after it cannot run.
+fn size(a: Float64) -> String {
+    if a > 100 {
+        return "big";
+    } else if a > 10 {
+        return "medium";
+    } else {
+        return "small";
+    }
+    let unreachable = 1;
+}
+
+// A `return` in one branch only ends that branch, and the statement after it cannot run.
+fn positive(a: Float64) -> Float64 {
+    if a > 0 {
+        return a;
+        a;
+    }
+    return 0;
+}
+
+fn conditions(a: Float64, b: Bool) {
+    // parentheses around a condition are optional
+    if (a > 0) {}
+    if (a > 0) && b {}
+    if !b || a == 1 {}
+    // conditions known at compile time
+    if true {}
+    if false {} else {}
+    if !true {}
+    let constant = true;
+    if constant {} else {}
+    let mut changed = true;
+    changed = false;
+    if changed {}
+}
+
+fn scopes(b: Bool) {
+    // each block has a scope of its own, so sibling blocks can declare the same name
+    if b {
+        let x = 1;
+        x;
+    } else {
+        let x = "one";
+        x;
+    }
+    // and the name is free again after the blocks
+    let x = true;
+    if x {
+        // a function declared in a block
+        fn inner() -> Float64 {
+            return 2;
+        }
+        let y = inner();
+        y;
+    }
+}
+
+fn nested(a: Float64, b: Bool) -> Float64 {
+    let mut total = 0;
+    if b {
+        if a > 1 {
+            total += 1;
+        } else {
+            total -= 1;
+        }
+    }
+    return total;
+}
+
+fn structs(p: Point) {
+    // a struct literal in a condition is parenthesized, or in parentheses of its own
+    if p == (Point { x: 1 }) {}
+    if (Point { x: 1 }).sign() > 0 {}
+    if positive(Point { x: 1 }.x) > 0 {}
+    if "\(Point { x: 1 }.x)" == "1" {}
+}
+
+fn main() {
+    let mut p = Point { x: 20 };
+    p.clamp(10);
+    size(p.sign());
+    positive(p.x);
+    conditions(1, true);
+    scopes(true);
+    nested(2, true);
+    structs(p);
+}

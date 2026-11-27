@@ -50,7 +50,7 @@ impl Parser<'_> {
             parser.advance()?;
 
             loop {
-                let expression = parser.parse_expression()?;
+                let expression = parser.parse_delimited_expression()?;
                 parser.scratch.push(expression);
 
                 let right_paren = parser.current_token;

@@ -1,0 +1,80 @@
+error: Expected a declaration, but found `if`
+ --> input.skank:6:1
+  |
+6 | if true {}
+  | ^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: `if` is a reserved keyword and cannot be used as a name
+  --> input.skank:12:9
+   |
+12 |     let if = 1;
+   |         ^^
+   = help: Choose a different name
+
+error: `else` is a reserved keyword and cannot be used as a name
+  --> input.skank:13:9
+   |
+13 |     let else = 2;
+   |         ^^^^
+   = help: Choose a different name
+
+error: Expected `{` after the `if` condition, but found `return`
+  --> input.skank:15:14
+   |
+15 |     if a > 0 return;
+   |              ^^^^^^
+   = help: The body of an `if` must be in braces, such as `if a > 0 { ... }`
+
+error: Expected `{` or `if` after `else`, but found `return`
+  --> input.skank:16:22
+   |
+16 |     if a > 0 {} else return;
+   |                      ^^^^^^
+   = help: The body of an `else` must be in braces, such as `else { ... }`
+
+error: `else` can only follow the block of an `if`
+  --> input.skank:18:5
+   |
+18 |     else {}
+   |     ^^^^
+   = help: Remove the `else`, or move it right after the `}` of an `if`
+
+error: Expected an expression, but found `{`
+  --> input.skank:20:8
+   |
+20 |     if {}
+   |        ^
+
+error: A struct literal in an `if` condition must be in parentheses
+  --> input.skank:22:13
+   |
+22 |     if p == Point { x: 1 } {}
+   |             ^^^^^^^^^^^^^^
+   = help: Wrap the struct literal in parentheses, such as `if a == (Point { x: 1 }) { ... }`
+
+error: A struct literal in an `if` condition must be in parentheses
+  --> input.skank:23:8
+   |
+23 |     if Point { x: 1 } == p {}
+   |        ^^^^^^^^^^^^^^
+   = help: Wrap the struct literal in parentheses, such as `if a == (Point { x: 1 }) { ... }`
+
+error: Expected `}` to close the block, but found end of file
+  --> input.skank:31:15
+   |
+31 |     if a > 0 {
+   |               ^
+
+error: Expected `}` to close the function body, but found end of file
+  --> input.skank:31:15
+   |
+31 |     if a > 0 {
+   |               ^
+
+error: `Point` is a struct and cannot be used as a value
+  --> input.skank:26:13
+   |
+26 |     if p == Point {}
+   |             ^^^^^
+   = help: Create a value with a struct literal, such as `User { ... }`

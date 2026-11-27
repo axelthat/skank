@@ -1,4 +1,4 @@
-use super::{AMPERSAND_HELP, Parser};
+use super::{AMPERSAND_HELP, Context, Parser};
 use crate::ast::{
     BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, MemberExpression, Node,
     NodeIndex, ParenthesizedExpression, StructExpression, UnaryExpression, UnaryOperator,
@@ -8,6 +8,13 @@ use crate::token::{Span, TokenKind, precedence};
 impl Parser<'_> {
     pub(super) fn parse_expression(&mut self) -> Option<NodeIndex> {
         self.parse_expression_with(precedence::LOWEST)
+    }
+
+    /// Parses an expression between delimiters, such as the parentheses of a call, that end it
+    /// unambiguously, so it may hold a struct literal even inside the test of an `if`.
+    pub(super) fn parse_delimited_expression(&mut self) -> Option<NodeIndex> {
+        let context = self.context.without(Context::NO_STRUCT_LITERAL);
+        self.with_context(context, Self::parse_expression)
     }
 
     /// Parses an expression whose infix operators all bind at least as tightly as
@@ -121,9 +128,10 @@ impl Parser<'_> {
     /// Parses a name, which starts a struct literal when `{` follows it, as in
     /// `User { name: "Nick" }`, and is an `IdentifierReference` otherwise.
     ///
-    /// No statement yet starts with an expression followed by a block, such as Rust's
-    /// `if a { ... }`, so a `{` after a name always starts a struct literal. When one is added,
-    /// its condition must forbid struct literals, as Rust does.
+    /// In the test of an `if`, a `{` after a name starts the consequent instead, as in Rust,
+    /// so `if a { ... }` tests `a`. A struct literal there must be parenthesized. One that is
+    /// not is still recognized by its `{ field:`, reported, and parsed, so that the `if`
+    /// parses on.
     fn parse_name_or_struct_expression(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         self.advance()?;
@@ -131,8 +139,38 @@ impl Parser<'_> {
         if self.current_token.kind != TokenKind::LeftBrace {
             return Some(self.tree.add_node(Node::IdentifierReference, token.span));
         }
+        let restricted = self.context.contains(Context::NO_STRUCT_LITERAL);
+        if restricted && !self.is_at_struct_fields() {
+            return Some(self.tree.add_node(Node::IdentifierReference, token.span));
+        }
+
         let name = self.tree.add_node(Node::TypeReference, token.span);
-        self.parse_struct_expression(name)
+        let expression = self.parse_struct_expression(name)?;
+        if restricted {
+            self.report(
+                self.tree.span(expression),
+                "A struct literal in an `if` condition must be in parentheses".to_owned(),
+                Some(
+                    "Wrap the struct literal in parentheses, such as \
+                     `if a == (Point { x: 1 }) { ... }`",
+                ),
+            );
+        }
+        Some(expression)
+    }
+
+    /// Whether the `{` that is the current token starts the fields of a struct literal, that
+    /// is, a field name and `:` follow it. No block starts that way, since skank has no labels,
+    /// so this tells an unparenthesized struct literal in an `if` condition from the block
+    /// after it. The lexer is rewound after scanning ahead, as yuku does, so no token is
+    /// consumed. A lexical error ahead answers no, and is reported when the token is reached.
+    fn is_at_struct_fields(&mut self) -> bool {
+        debug_assert_eq!(self.current_token.kind, TokenKind::LeftBrace);
+        let checkpoint = self.lexer.cursor();
+        let name = self.lexer.next_token().map(|token| token.kind);
+        let colon = self.lexer.next_token().map(|token| token.kind);
+        self.lexer.rewind(checkpoint);
+        name == Ok(TokenKind::Identifier) && colon == Ok(TokenKind::Colon)
     }
 
     /// Parses `{ field: value, ... }` after the `name` of a struct literal. A trailing comma
@@ -192,7 +230,7 @@ impl Parser<'_> {
             "`:` after the field name",
             Some("Give the field a value, such as `age: 40`"),
         )?;
-        let value = self.parse_expression()?;
+        let value = self.parse_delimited_expression()?;
 
         let span = Span {
             start: self.tree.span(name).start,
@@ -227,7 +265,7 @@ impl Parser<'_> {
                 parser.current_token.kind,
                 TokenKind::RightParen | TokenKind::Eof
             ) {
-                let argument = parser.parse_expression()?;
+                let argument = parser.parse_delimited_expression()?;
                 parser.scratch.push(argument);
                 if parser.current_token.kind != TokenKind::Comma {
                     break;
@@ -275,7 +313,7 @@ impl Parser<'_> {
         let start = self.current_token.span.start;
         self.advance()?;
 
-        let expression = self.parse_expression()?;
+        let expression = self.parse_delimited_expression()?;
         let right_paren = self.expect(
             TokenKind::RightParen,
             "`)` to close the parenthesized expression",

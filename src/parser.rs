@@ -43,10 +43,24 @@ impl Context {
     /// `self` parameter. It does not cross into a method body, so a function nested in a
     /// method is not a method.
     const IN_IMPL: Context = Context(1 << 1);
+    /// Inside the test of an `if`, where a `{` after a name starts the consequent rather than
+    /// a struct literal, as in Rust. It does not cross into delimiters that end an expression
+    /// unambiguously, such as parentheses, see [`Parser::parse_delimited_expression`].
+    const NO_STRUCT_LITERAL: Context = Context(1 << 2);
 
     /// Whether every context of `other` is set in `self`.
     const fn contains(self, other: Context) -> bool {
         self.0 & other.0 == other.0
+    }
+
+    /// `self` with the contexts of `other` added.
+    const fn with(self, other: Context) -> Context {
+        Context(self.0 | other.0)
+    }
+
+    /// `self` with the contexts of `other` removed.
+    const fn without(self, other: Context) -> Context {
+        Context(self.0 & !other.0)
     }
 }
 
@@ -139,7 +153,7 @@ impl<'source> Parser<'source> {
     }
 
     /// Skips tokens after a failed statement or declaration until the start of the next one,
-    /// which follows a `;` or begins with `let`, `fn`, `return`, `struct` or `impl`, or until
+    /// which follows a `;` or begins with `let`, `fn`, `return`, `if`, `struct` or `impl`, or until
     /// `terminator`, the token that closes the enclosing body, such as the `}` of a function
     /// body. The program body has no terminator.
     ///
@@ -174,6 +188,7 @@ impl<'source> Parser<'source> {
                     TokenKind::Let
                         | TokenKind::Fn
                         | TokenKind::Return
+                        | TokenKind::If
                         | TokenKind::Struct
                         | TokenKind::Impl
                 )
@@ -183,11 +198,11 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Consumes the `}` that is the current token and closes a declaration, such as a
-    /// function body, and returns where it ends. A lexical error right after the `}` belongs to
-    /// whatever follows the declaration, so it is reported without losing the declaration,
-    /// which is complete.
-    fn close_declaration(&mut self) -> u32 {
+    /// Consumes the `}` that is the current token and closes a declaration or a block, such as
+    /// a function body, and returns where it ends. A lexical error right after the `}` belongs
+    /// to whatever follows, so it is reported without losing the declaration or block, which is
+    /// complete.
+    fn close_braces(&mut self) -> u32 {
         debug_assert_eq!(self.current_token.kind, TokenKind::RightBrace);
         let end = self.current_token.span.end;
         if self.advance().is_none() {

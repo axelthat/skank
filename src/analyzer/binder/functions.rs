@@ -30,7 +30,7 @@ impl Binder<'_, '_> {
     }
 
     /// Binds the types, the parameters and the statements of a function, the parameters and
-    /// statements in a new scope. A method's `self` is a parameter too.
+    /// statements in one new scope. A method's `self` is a parameter too.
     pub(super) fn bind_function_body(&mut self, declaration: FunctionDeclaration) {
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");
@@ -64,20 +64,11 @@ impl Binder<'_, '_> {
             self.declare(formal.binding, symbol);
         }
 
-        let Node::FunctionBody(body) = *self.tree.node(declaration.body) else {
+        let Node::BlockStatement(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        // The statements after a `return` are still bound, so their errors are reported, but
-        // they cannot run. The body starts as reachable as the function's declaration is.
-        let reachable = self.reachable;
-        for position in 0..body.body.len {
-            let statement = self.tree.children(body.body)[position as usize];
-            self.bind_statement(statement);
-            if matches!(self.tree.node(statement), Node::ReturnStatement(_)) {
-                self.reachable = false;
-            }
-        }
-        self.reachable = reachable;
+        // The body's statements are in the scope of the parameters.
+        self.bind_statements(body.body);
 
         self.scopes.pop();
     }

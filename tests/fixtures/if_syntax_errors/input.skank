@@ -1,0 +1,31 @@
+struct Point {
+    x: Float64,
+}
+
+// an `if` is only allowed in a function
+if true {}
+
+fn main() {
+    let a = 1;
+    let p = Point { x: 1 };
+    // `if` and `else` are keywords
+    let if = 1;
+    let else = 2;
+    // the body of an `if` and of an `else` must be in braces
+    if a > 0 return;
+    if a > 0 {} else return;
+    // an `else` needs an `if` before it
+    else {}
+    // an `if` needs a condition
+    if {}
+    // a struct literal in a condition must be in parentheses
+    if p == Point { x: 1 } {}
+    if Point { x: 1 } == p {}
+    // a `{` after a name starts the block unless a field name and `:` follow it, so this
+    // compares `p` with the struct `Point` itself
+    if p == Point {}
+}
+
+fn unclosed(a: Float64) {
+    // the block is left unclosed, so it ends at the end of the file
+    if a > 0 {

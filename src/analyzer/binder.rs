@@ -19,11 +19,12 @@ pub(super) struct Binder<'a, 'source> {
     semantic: Semantic,
     /// The scopes enclosing the current node, innermost last, each mapping the names declared
     /// in it so far to their symbols. The first is the top level, which holds the functions and
-    /// structs, and each function body adds one, which holds its parameters and locals, and a
-    /// method's `self`.
+    /// structs, each function body adds one, which holds its parameters and locals, and a
+    /// method's `self`, and each block of an `if` adds one, which holds its locals.
     scopes: Vec<HashMap<&'source str, SymbolId>>,
-    /// Whether the current node can run, which it cannot after a `return` in the same body,
-    /// or anywhere in a function declared there. Reads and assignments are only recorded in
+    /// Whether the current node can run, which it cannot after a statement of the same body
+    /// that always returns, see [`always_returns`](crate::analyzer::always_returns), or
+    /// anywhere in a function declared there. Reads and assignments are only recorded in
     /// code that can run, because codegen drops the rest, see [`Semantic::symbol_usage`].
     reachable: bool,
     /// Whether the current node is in an `impl` block, where a `self` that resolves to nothing

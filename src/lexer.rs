@@ -115,6 +115,19 @@ impl<'source> Lexer<'source> {
         }
     }
 
+    /// Where the next token will be scanned from, to return to with [`Lexer::rewind`] after
+    /// looking ahead.
+    pub fn cursor(&self) -> u32 {
+        self.cursor
+    }
+
+    /// Moves back to `cursor`, taken from [`Lexer::cursor`], so the tokens scanned since then
+    /// are scanned again. The cursor is the lexer's only state, so this undoes the scans.
+    pub fn rewind(&mut self, cursor: u32) {
+        debug_assert!(cursor <= self.cursor);
+        self.cursor = cursor;
+    }
+
     /// Scans the next token. Once the source is exhausted, every call returns an
     /// [`TokenKind::Eof`] token.
     pub fn next_token(&mut self) -> Result<Token, LexicalError> {

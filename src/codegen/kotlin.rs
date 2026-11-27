@@ -3,8 +3,9 @@ use std::fmt::Write;
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, MemberExpression, Node, NodeIndex, ReturnStatement, StringInterpolation,
-    StructExpression, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
+    FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex, ReturnStatement,
+    StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
+    VariableDeclaration,
 };
 
 use super::INDENT;
@@ -51,23 +52,36 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     generator.output
 }
 
-/// Whether the function body at `body`, or a function nested in it, emits an expression
+/// Whether the block at `block`, or a block or function nested in it, emits an expression
 /// statement that Kotlin may warn is unused: any expression statement but a call or an
 /// assignment, which is more than Kotlin warns about, but never less.
-fn has_unused_expression(tree: &Tree<'_>, body: NodeIndex) -> bool {
-    super::reachable_statements(tree, body)
+fn has_unused_expression(tree: &Tree<'_>, block: NodeIndex) -> bool {
+    super::reachable_statements(tree, block)
         .iter()
-        .any(|&statement| match *tree.node(statement) {
-            Node::ExpressionStatement(statement) => {
-                let (expression, _) = super::operand(tree, statement.expression);
-                !matches!(
-                    tree.node(expression),
-                    Node::CallExpression(_) | Node::AssignmentExpression(_)
-                )
-            }
-            Node::FunctionDeclaration(declaration) => has_unused_expression(tree, declaration.body),
-            _ => false,
-        })
+        .any(|&statement| is_or_has_unused_expression(tree, statement))
+}
+
+/// Whether the statement at `statement` is an expression statement that Kotlin may warn is
+/// unused, see [`has_unused_expression`], or holds one.
+fn is_or_has_unused_expression(tree: &Tree<'_>, statement: NodeIndex) -> bool {
+    match *tree.node(statement) {
+        Node::ExpressionStatement(statement) => {
+            let (expression, _) = super::operand(tree, statement.expression);
+            !matches!(
+                tree.node(expression),
+                Node::CallExpression(_) | Node::AssignmentExpression(_)
+            )
+        }
+        Node::FunctionDeclaration(declaration) => has_unused_expression(tree, declaration.body),
+        Node::BlockStatement(_) => has_unused_expression(tree, statement),
+        // The alternate is a block, or the `if` of an `else if`.
+        Node::IfStatement(statement) => {
+            has_unused_expression(tree, statement.consequent)
+                || (!statement.alternate.is_null()
+                    && is_or_has_unused_expression(tree, statement.alternate))
+        }
+        _ => false,
+    }
 }
 
 struct Kotlin<'a, 'source> {
@@ -263,8 +277,9 @@ impl Kotlin<'_, '_> {
         self.emit_block(declaration.body, prologue);
     }
 
-    /// Emits the braces of a function body around the statements that can run, see
-    /// [`super::reachable_statements`], after the `prologue` line, if any.
+    /// Emits the braces of a block, a function body or a branch of an `if`, around the
+    /// statements that can run, see [`super::reachable_statements`], after the `prologue` line,
+    /// if any.
     fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
         let statements = super::reachable_statements(self.tree, body);
         if statements.is_empty() && prologue.is_none() {
@@ -300,7 +315,9 @@ impl Kotlin<'_, '_> {
             Node::FunctionDeclaration(declaration) => self.emit_function_declaration(declaration),
             Node::ExpressionStatement(statement) => self.emit_expression(statement.expression),
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
+            Node::IfStatement(statement) => self.emit_if_statement(statement),
             Node::Program(_)
+            | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
             | Node::FieldDeclaration(_)
             | Node::ImplDeclaration(_)
@@ -313,7 +330,6 @@ impl Kotlin<'_, '_> {
             | Node::FieldInitializer(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
-            | Node::FunctionBody(_)
             | Node::CallExpression(_)
             | Node::AssignmentExpression(_)
             | Node::BindingIdentifier
@@ -344,6 +360,22 @@ impl Kotlin<'_, '_> {
         }
         self.output.push_str(" = ");
         self.emit_value(declaration.init);
+    }
+
+    /// Emits an `if`, without a line break after its last brace.
+    fn emit_if_statement(&mut self, statement: IfStatement) {
+        self.output.push_str("if (");
+        self.emit_expression(statement.test);
+        self.output.push_str(") ");
+        self.emit_block(statement.consequent, None);
+        if statement.alternate.is_null() {
+            return;
+        }
+        self.output.push_str(" else ");
+        match *self.tree.node(statement.alternate) {
+            Node::IfStatement(alternate) => self.emit_if_statement(alternate),
+            _ => self.emit_block(statement.alternate, None),
+        }
     }
 
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
@@ -478,9 +510,10 @@ impl Kotlin<'_, '_> {
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
-            | Node::FunctionBody(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
+            | Node::IfStatement(_)
+            | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
             | Node::AssignmentExpression(_)
@@ -541,9 +574,10 @@ impl Kotlin<'_, '_> {
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
-            | Node::FunctionBody(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
+            | Node::IfStatement(_)
+            | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
             | Node::Float64Type
