@@ -2,7 +2,7 @@ mod kotlin;
 mod swift;
 mod typescript;
 
-use crate::analyzer::{Semantic, StructId, SymbolKind, Type, always_returns};
+use crate::analyzer::{Semantic, StructId, SymbolKind, Type, completes_normally};
 use crate::ast::{FunctionDeclaration, Node, NodeIndex, SelfParameter, Tree};
 
 /// A language that skank compiles to.
@@ -67,9 +67,9 @@ fn operand(tree: &Tree<'_>, mut node: NodeIndex) -> (NodeIndex, bool) {
 }
 
 /// The statements of the block at `block`, a function body, a branch of an `if` or the body
-/// of a loop, that can run: every statement up to and including the first that always returns, see
-/// [`always_returns`]. Swift warns about the statements after it, which skank accepts, so they
-/// are not emitted.
+/// of a loop, that can run: every statement up to and including the first that cannot end
+/// without jumping, see [`completes_normally`]. Swift warns about the statements after it,
+/// which skank accepts, so they are not emitted.
 fn reachable_statements<'a>(tree: &'a Tree<'_>, block: NodeIndex) -> &'a [NodeIndex] {
     let Node::BlockStatement(block) = *tree.node(block) else {
         unreachable!("not a block: {block:?}");
@@ -77,7 +77,7 @@ fn reachable_statements<'a>(tree: &'a Tree<'_>, block: NodeIndex) -> &'a [NodeIn
     let statements = tree.children(block.body);
     let end = statements
         .iter()
-        .position(|&statement| always_returns(tree, statement))
+        .position(|&statement| !completes_normally(tree, statement))
         .map_or(statements.len(), |position| position + 1);
     &statements[..end]
 }

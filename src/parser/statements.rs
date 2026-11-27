@@ -1,12 +1,15 @@
 use super::{Context, Parser};
 use crate::ast::{
-    BlockStatement, DoWhileStatement, ExpressionStatement, IfStatement, Node, NodeIndex,
-    ReturnStatement, WhileStatement,
+    BlockStatement, BreakStatement, ContinueStatement, DoWhileStatement, ExpressionStatement,
+    IfStatement, LabeledStatement, Node, NodeIndex, ReturnStatement, WhileStatement,
 };
 use crate::token::{Span, TokenKind};
 
 impl Parser<'_> {
     pub(super) fn parse_statement(&mut self) -> Option<NodeIndex> {
+        if self.current_token.kind == TokenKind::Identifier && self.is_at_label() {
+            return self.parse_labeled_statement();
+        }
         match self.current_token.kind {
             TokenKind::Let => self.parse_variable_declaration(),
             TokenKind::Fn => self.parse_function_declaration(),
@@ -14,6 +17,7 @@ impl Parser<'_> {
             TokenKind::If => self.parse_if_statement(),
             TokenKind::While => self.parse_while_statement(),
             TokenKind::Do => self.parse_do_while_statement(),
+            TokenKind::Break | TokenKind::Continue => self.parse_jump_statement(),
             TokenKind::Else => {
                 self.report(
                     self.current_token.span,
@@ -139,6 +143,84 @@ impl Parser<'_> {
             alternate,
         };
         Some(self.tree.add_node(Node::IfStatement(statement), span))
+    }
+
+    /// Whether the identifier that is the current token is a label, that is, a `:` follows it.
+    /// No expression starts that way. The lexer is rewound after scanning ahead, as in
+    /// [`Parser::is_at_struct_fields`].
+    fn is_at_label(&mut self) -> bool {
+        debug_assert_eq!(self.current_token.kind, TokenKind::Identifier);
+        let checkpoint = self.lexer.cursor();
+        let next = self.lexer.next_token().map(|token| token.kind);
+        self.lexer.rewind(checkpoint);
+        next == Ok(TokenKind::Colon)
+    }
+
+    /// Parses `label: loop`. A label on any other statement is reported, and the statement is
+    /// still parsed, without its label, so that parsing resumes after it.
+    fn parse_labeled_statement(&mut self) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::Identifier);
+        let token = self.current_token;
+        self.advance()?;
+        debug_assert_eq!(self.current_token.kind, TokenKind::Colon);
+        self.advance()?;
+
+        if !matches!(self.current_token.kind, TokenKind::While | TokenKind::Do) {
+            self.report(
+                token.span,
+                "Only a loop can have a label".to_owned(),
+                Some("Remove the label, or move it right before a `while` or `do`"),
+            );
+            return self.parse_statement();
+        }
+        let label = self.tree.add_node(Node::LabelIdentifier, token.span);
+        let body = match self.current_token.kind {
+            TokenKind::While => self.parse_while_statement()?,
+            _ => self.parse_do_while_statement()?,
+        };
+
+        let span = Span {
+            start: token.span.start,
+            end: self.tree.span(body).end,
+        };
+        let statement = LabeledStatement { label, body };
+        Some(self.tree.add_node(Node::LabeledStatement(statement), span))
+    }
+
+    /// Parses `break [label];` or `continue [label];`. Whether it is in a loop, and whether
+    /// its label names one, is checked by the binder, which knows the enclosing loops.
+    fn parse_jump_statement(&mut self) -> Option<NodeIndex> {
+        let keyword = self.current_token;
+        debug_assert!(matches!(
+            keyword.kind,
+            TokenKind::Break | TokenKind::Continue
+        ));
+        self.advance()?;
+
+        let mut label = NodeIndex::NULL;
+        if self.current_token.kind == TokenKind::Identifier {
+            label = self
+                .tree
+                .add_node(Node::LabelIdentifier, self.current_token.span);
+            self.advance()?;
+        }
+        let expected = if keyword.kind == TokenKind::Break {
+            "`;` after the break statement"
+        } else {
+            "`;` after the continue statement"
+        };
+        let semicolon = self.expect(TokenKind::Semicolon, expected, None)?;
+
+        let span = Span {
+            start: keyword.span.start,
+            end: semicolon.span.end,
+        };
+        let node = if keyword.kind == TokenKind::Break {
+            Node::BreakStatement(BreakStatement { label })
+        } else {
+            Node::ContinueStatement(ContinueStatement { label })
+        };
+        Some(self.tree.add_node(node, span))
     }
 
     /// Parses `while test { ... }`.

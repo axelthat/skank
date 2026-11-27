@@ -303,14 +303,14 @@ impl TypeScript<'_, '_> {
                 self.emit_if_statement(statement);
                 self.output.push('\n');
             }
-            Node::WhileStatement(statement) => {
-                self.emit_while_statement(statement);
-                self.output.push('\n');
+            Node::WhileStatement(_) | Node::DoWhileStatement(_) => self.emit_loop(node),
+            Node::LabeledStatement(statement) => {
+                self.emit_name(statement.label);
+                self.output.push_str(": ");
+                self.emit_loop(statement.body);
             }
-            Node::DoWhileStatement(statement) => {
-                self.emit_do_while_statement(statement);
-                self.output.push_str(";\n");
-            }
+            Node::BreakStatement(statement) => self.emit_jump("break", statement.label),
+            Node::ContinueStatement(statement) => self.emit_jump("continue", statement.label),
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
@@ -318,6 +318,7 @@ impl TypeScript<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::TypeReference
             | Node::MemberExpression(_)
@@ -377,6 +378,32 @@ impl TypeScript<'_, '_> {
             Node::IfStatement(alternate) => self.emit_if_statement(alternate),
             _ => self.emit_block(statement.alternate, None),
         }
+    }
+
+    /// Emits a `while` or `do`-`while`, through the end of its line.
+    fn emit_loop(&mut self, node: NodeIndex) {
+        match *self.tree.node(node) {
+            Node::WhileStatement(statement) => {
+                self.emit_while_statement(statement);
+                self.output.push('\n');
+            }
+            Node::DoWhileStatement(statement) => {
+                self.emit_do_while_statement(statement);
+                self.output.push_str(";\n");
+            }
+            _ => unreachable!("not a loop: {node:?}"),
+        }
+    }
+
+    /// Emits a `break` or `continue`, named by `keyword`, with its `label`, if any, through the
+    /// end of its line.
+    fn emit_jump(&mut self, keyword: &str, label: NodeIndex) {
+        self.output.push_str(keyword);
+        if !label.is_null() {
+            self.output.push(' ');
+            self.emit_name(label);
+        }
+        self.output.push_str(";\n");
     }
 
     fn emit_while_statement(&mut self, statement: WhileStatement) {
@@ -520,6 +547,9 @@ impl TypeScript<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
@@ -539,6 +569,7 @@ impl TypeScript<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::TypeReference
             | Node::MemberExpression(_)
@@ -595,6 +626,9 @@ impl TypeScript<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
@@ -607,6 +641,7 @@ impl TypeScript<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::TypeReference
             | Node::FieldInitializer(_) => unreachable!("not an expression: {node:?}"),
         }

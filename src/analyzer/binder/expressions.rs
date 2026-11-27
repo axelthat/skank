@@ -63,6 +63,7 @@ impl Binder<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::TypeReference
             | Node::FieldInitializer(_)
             | Node::FunctionDeclaration(_)
@@ -73,6 +74,9 @@ impl Binder<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier

@@ -167,7 +167,8 @@ impl Parser<'_> {
     }
 
     /// Whether the `{` that is the current token starts the fields of a struct literal, that
-    /// is, a field name and `:` follow it. No block starts that way, since skank has no labels,
+    /// is, a field name and `:` follow it, and no `while` or `do` after them. A block only
+    /// starts that way with a labeled loop, and no field value starts with `while` or `do`,
     /// so this tells an unparenthesized struct literal in an `if` condition from the block
     /// after it. The lexer is rewound after scanning ahead, as yuku does, so no token is
     /// consumed. A lexical error ahead answers no, and is reported when the token is reached.
@@ -176,8 +177,11 @@ impl Parser<'_> {
         let checkpoint = self.lexer.cursor();
         let name = self.lexer.next_token().map(|token| token.kind);
         let colon = self.lexer.next_token().map(|token| token.kind);
+        let value = self.lexer.next_token().map(|token| token.kind);
         self.lexer.rewind(checkpoint);
-        name == Ok(TokenKind::Identifier) && colon == Ok(TokenKind::Colon)
+        name == Ok(TokenKind::Identifier)
+            && colon == Ok(TokenKind::Colon)
+            && !matches!(value, Ok(TokenKind::While | TokenKind::Do))
     }
 
     /// Parses `{ field: value, ... }` after the `name` of a struct literal. A trailing comma

@@ -8,12 +8,10 @@ fn main() {
     let mut as = 5;
     let associatedtype = 6;
     let mut await = 7;
-    let break = 8;
     let mut case = 9;
     let catch = 10;
     let mut class = 11;
     let const = 12;
-    let mut continue = 13;
     let debugger = 14;
     let mut default = 15;
     let defer = 16;

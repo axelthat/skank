@@ -1,0 +1,183 @@
+struct Counter {
+    n: Float64,
+}
+
+impl Counter {
+    // a `break` in a method that changes `self`
+    fn countTo(&mut self, limit: Float64) {
+        while true {
+            if self.n >= limit {
+                break;
+            }
+            self.n += 1;
+        }
+    }
+}
+
+// A `while` never returns on every path, so a `return` follows it.
+fn firstMultiple(of: Float64, above: Float64) -> Float64 {
+    let mut n = above + 1;
+    while true {
+        if n % of == 0 {
+            break;
+        }
+        n += 1;
+    }
+    return n;
+}
+
+fn sumOdd(limit: Float64) -> Float64 {
+    let mut i = 0;
+    let mut total = 0;
+    while i < limit {
+        i += 1;
+        if i % 2 == 0 {
+            continue;
+        }
+        total += i;
+    }
+    return total;
+}
+
+// A label names a loop, so a `break` or `continue` in a loop nested in it can jump to it.
+fn pairs() -> Float64 {
+    let mut count = 0;
+    let mut i = 0;
+    outer: while i < 5 {
+        i += 1;
+        let mut j = 0;
+        while j < 5 {
+            j += 1;
+            if j > i {
+                continue outer;
+            }
+            if i * j > 6 {
+                break outer;
+            }
+            count += 1;
+        }
+    }
+    return count;
+}
+
+// Labels named after words the targets reserve.
+fn reservedLabels() -> Float64 {
+    let mut runs = 0;
+    class: while true {
+        default: do {
+            val: while true {
+                eval: do {
+                    await: while true {
+                        runs += 1;
+                        if runs > 2 {
+                            break class;
+                        }
+                        continue default;
+                    }
+                } while false;
+            }
+        } while runs < 10;
+    }
+    return runs;
+}
+
+// Labels are apart from other names, so a label can be named as a variable or a function, and
+// sibling loops can have the same label.
+fn labelNames() -> Float64 {
+    let mut outer = 0;
+    outer: while outer < 3 {
+        outer += 1;
+        continue outer;
+    }
+    outer: do {
+        outer += 1;
+        break outer;
+    } while true;
+    labelNames: while true {
+        break labelNames;
+    }
+    return outer;
+}
+
+// A label in a block is not a struct field, since no field value starts with a loop.
+fn labelInCondition(b: Bool) {
+    if b { first: while true { break first; } }
+    while b { second: do { break second; } while true; break; }
+}
+
+// The statements after a `break` or `continue` cannot run.
+fn doBreak() -> Float64 {
+    let mut n = 0;
+    do {
+        n += 1;
+        break;
+        n += 100;
+    } while true;
+    return n;
+}
+
+// A `continue` in a `do`-`while` goes on to its condition.
+fn doContinue() -> Float64 {
+    let mut n = 0;
+    do {
+        n += 1;
+        if n < 3 {
+            continue;
+        }
+        break;
+    } while true;
+    return n;
+}
+
+// A `do`-`while` whose body jumps out of it cannot end without jumping, so the statements
+// after it cannot run.
+fn doJumpsOut() -> Float64 {
+    let mut i = 0;
+    outer: while i < 3 {
+        i += 1;
+        do {
+            continue outer;
+        } while true;
+        i += 100;
+    }
+    return i;
+}
+
+// A `do`-`while` that a `break` can leave does not return on every path, so a `return`
+// follows it.
+fn doReturnsUnlessBroken(b: Bool) -> Float64 {
+    do {
+        if b {
+            break;
+        }
+        return 1;
+    } while true;
+    return 2;
+}
+
+// An assignment that cannot run does not make a variable mutable.
+fn neverAssigned() -> Float64 {
+    let mut a = 1;
+    while true {
+        break;
+        a = 2;
+    }
+    return a;
+}
+
+fn main() {
+    let mut c = Counter { n: 0 };
+    c.countTo(3);
+    firstMultiple(7, 20);
+    sumOdd(10);
+    pairs();
+    reservedLabels();
+    labelNames();
+    labelInCondition(true);
+    doBreak();
+    doContinue();
+    doJumpsOut();
+    doReturnsUnlessBroken(true);
+    doReturnsUnlessBroken(false);
+    neverAssigned();
+}

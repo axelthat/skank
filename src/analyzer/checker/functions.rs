@@ -1,5 +1,5 @@
 use super::{Checker, FunctionContext};
-use crate::analyzer::always_returns;
+use crate::analyzer::completes_normally;
 use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{CallExpression, FunctionDeclaration, Node, NodeIndex, ReturnStatement};
 
@@ -24,7 +24,7 @@ impl Checker<'_, '_> {
     }
 
     /// Computes the type of every parameter and checks every statement of the function. A
-    /// function with a return type must return a value on every path, see [`always_returns`].
+    /// function with a return type must return a value on every path, see [`completes_normally`].
     ///
     /// A method's `self` has the type of the struct of its `impl` block.
     pub(super) fn check_function_body(&mut self, declaration: FunctionDeclaration) {
@@ -62,7 +62,7 @@ impl Checker<'_, '_> {
         if return_type == Type::Void {
             return;
         }
-        if !always_returns(self.tree, declaration.body) {
+        if completes_normally(self.tree, declaration.body) {
             let name = self.tree.text(declaration.name);
             self.report(
                 self.tree.span(declaration.return_type),

@@ -1,5 +1,5 @@
 use super::Checker;
-use crate::analyzer::always_returns;
+use crate::analyzer::completes_normally;
 use crate::analyzer::semantic::Type;
 use crate::ast::{IfStatement, IndexRange, Node, NodeIndex};
 
@@ -28,11 +28,15 @@ impl Checker<'_, '_> {
                 self.check_block_statement(statement.body);
                 self.check_condition(statement.test, "a `do`-`while`");
             }
+            Node::LabeledStatement(statement) => self.check_statement(statement.body),
+            // The binder has checked where they jump to.
+            Node::BreakStatement(_) | Node::ContinueStatement(_) => {}
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::FieldDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::TypeReference
             | Node::MemberExpression(_)
@@ -59,8 +63,8 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Checks the statements of a body. The statements after one that always returns, see
-    /// [`always_returns`], cannot run, as in the binder. The body starts as reachable as the
+    /// Checks the statements of a body. The statements after one that cannot end without
+    /// jumping, see [`completes_normally`], cannot run, as in the binder. The body starts as reachable as the
     /// statement it belongs to is.
     pub(super) fn check_statements(&mut self, body: IndexRange) {
         let reachable = self.reachable;
@@ -68,7 +72,7 @@ impl Checker<'_, '_> {
         for position in 0..body.len {
             let statement = self.tree.children(body)[position as usize];
             self.check_statement(statement);
-            if always_returns(self.tree, statement) {
+            if !completes_normally(self.tree, statement) {
                 self.reachable = false;
             }
         }

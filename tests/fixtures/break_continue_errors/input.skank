@@ -1,0 +1,61 @@
+// a `break` or `continue` is only allowed in a loop, which a function cannot jump out of
+fn jumpsOutsideLoops() {
+    break;
+    continue;
+    while true {
+        fn inner() {
+            break;
+        }
+        inner();
+        break;
+    }
+}
+
+fn labels(b: Bool) {
+    outer: while b {
+        // a label cannot be named from a function nested in its loop
+        fn inner() {
+            while true {
+                break outer;
+            }
+        }
+        // a label must name a loop around the jump
+        while b {
+            continue missing;
+        }
+        // a loop cannot reuse the label of a loop around it
+        outer: while b {}
+        inner: do {
+            inner: while b {}
+        } while b;
+    }
+    // a label only names a loop inside that loop
+    break outer;
+}
+
+// A function with a return type must return on every path. A `do`-`while` does not when a
+// `break` or `continue` can leave it.
+fn breakOutOfDo(b: Bool) -> Float64 {
+    do {
+        if b {
+            break;
+        }
+        return 1;
+    } while b;
+}
+
+fn continueOuterDo(b: Bool) -> Float64 {
+    outer: do {
+        do {
+            continue outer;
+        } while b;
+    } while b;
+}
+
+fn whileTrueBreak() -> Float64 {
+    while true {
+        break;
+    }
+}
+
+fn main() {}

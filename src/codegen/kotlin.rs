@@ -271,8 +271,14 @@ impl Kotlin<'_, '_> {
             Node::ExpressionStatement(statement) => self.emit_expression(statement.expression),
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::IfStatement(statement) => self.emit_if_statement(statement),
-            Node::WhileStatement(statement) => self.emit_while_statement(statement),
-            Node::DoWhileStatement(statement) => self.emit_do_while_statement(statement),
+            Node::WhileStatement(_) | Node::DoWhileStatement(_) => self.emit_loop(node),
+            Node::LabeledStatement(statement) => {
+                self.emit_name(statement.label);
+                self.output.push_str("@ ");
+                self.emit_loop(statement.body);
+            }
+            Node::BreakStatement(statement) => self.emit_jump("break", statement.label),
+            Node::ContinueStatement(statement) => self.emit_jump("continue", statement.label),
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
@@ -280,6 +286,7 @@ impl Kotlin<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::TypeReference
             | Node::MemberExpression(_)
@@ -332,6 +339,24 @@ impl Kotlin<'_, '_> {
         match *self.tree.node(statement.alternate) {
             Node::IfStatement(alternate) => self.emit_if_statement(alternate),
             _ => self.emit_block(statement.alternate, None),
+        }
+    }
+
+    fn emit_loop(&mut self, node: NodeIndex) {
+        match *self.tree.node(node) {
+            Node::WhileStatement(statement) => self.emit_while_statement(statement),
+            Node::DoWhileStatement(statement) => self.emit_do_while_statement(statement),
+            _ => unreachable!("not a loop: {node:?}"),
+        }
+    }
+
+    /// Emits a `break` or `continue`, named by `keyword`, with its `label`, if any, after an
+    /// `@`, as in `break@outer`.
+    fn emit_jump(&mut self, keyword: &str, label: NodeIndex) {
+        self.output.push_str(keyword);
+        if !label.is_null() {
+            self.output.push('@');
+            self.emit_name(label);
         }
     }
 
@@ -487,6 +512,9 @@ impl Kotlin<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
@@ -507,6 +535,7 @@ impl Kotlin<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
@@ -553,6 +582,9 @@ impl Kotlin<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier
@@ -565,6 +597,7 @@ impl Kotlin<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::TypeReference
             | Node::FieldInitializer(_) => unreachable!("not an expression: {node:?}"),
         }

@@ -24,10 +24,15 @@ pub(super) struct Binder<'a, 'source> {
     /// holds its locals.
     scopes: Vec<HashMap<&'source str, SymbolId>>,
     /// Whether the current node can run, which it cannot after a statement of the same body
-    /// that always returns, see [`always_returns`](crate::analyzer::always_returns), or
+    /// that cannot end without jumping, see
+    /// [`completes_normally`](crate::analyzer::completes_normally), or
     /// anywhere in a function declared there. Assignments are only recorded in code that can
     /// run, because codegen drops the rest, see [`Semantic::symbol_usage`].
     reachable: bool,
+    /// The loops of the current function that enclose the current node, innermost last, each
+    /// with its label, if any. A `break` or `continue` jumps to one of them, so it cannot
+    /// leave the function.
+    loops: Vec<Option<&'source str>>,
     /// Whether the current node is in an `impl` block, where a `self` that resolves to nothing
     /// is in a static method, or in a function nested in one.
     in_impl: bool,
@@ -43,6 +48,7 @@ impl<'a, 'source> Binder<'a, 'source> {
             tree,
             scopes: vec![HashMap::new()],
             reachable: true,
+            loops: Vec::new(),
             in_impl: false,
         };
 

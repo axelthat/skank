@@ -25,6 +25,7 @@ impl Checker<'_, '_> {
             | Node::ImplDeclaration(_)
             | Node::SelfParameter(_)
             | Node::IdentifierName
+            | Node::LabelIdentifier
             | Node::SelfExpression
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
@@ -37,6 +38,9 @@ impl Checker<'_, '_> {
             | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
+            | Node::LabeledStatement(_)
+            | Node::BreakStatement(_)
+            | Node::ContinueStatement(_)
             | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)

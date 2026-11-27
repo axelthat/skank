@@ -156,8 +156,8 @@ impl<'source> Parser<'source> {
     }
 
     /// Skips tokens after a failed statement or declaration until the start of the next one,
-    /// which follows a `;` or begins with `let`, `fn`, `return`, `if`, `while`, `do`, `struct` or
-    /// `impl`, or until
+    /// which follows a `;` or begins with `let`, `fn`, `return`, `if`, `while`, `do`, `break`,
+    /// `continue`, `struct` or `impl`, or until
     /// `terminator`, the token that closes the enclosing body, such as the `}` of a function
     /// body. The program body has no terminator.
     ///
@@ -195,6 +195,8 @@ impl<'source> Parser<'source> {
                         | TokenKind::If
                         | TokenKind::While
                         | TokenKind::Do
+                        | TokenKind::Break
+                        | TokenKind::Continue
                         | TokenKind::Struct
                         | TokenKind::Impl
                 )

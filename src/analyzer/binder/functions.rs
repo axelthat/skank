@@ -67,8 +67,11 @@ impl Binder<'_, '_> {
         let Node::BlockStatement(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        // The body's statements are in the scope of the parameters.
+        // The body's statements are in the scope of the parameters. No loop encloses them,
+        // since a jump cannot leave a function.
+        let loops = std::mem::take(&mut self.loops);
         self.bind_statements(body.body);
+        self.loops = loops;
 
         self.scopes.pop();
     }

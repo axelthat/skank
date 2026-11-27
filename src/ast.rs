@@ -130,6 +130,9 @@ pub enum Node {
     IfStatement(IfStatement),
     WhileStatement(WhileStatement),
     DoWhileStatement(DoWhileStatement),
+    LabeledStatement(LabeledStatement),
+    BreakStatement(BreakStatement),
+    ContinueStatement(ContinueStatement),
     BlockStatement(BlockStatement),
     ExpressionStatement(ExpressionStatement),
     BindingIdentifier,
@@ -139,6 +142,10 @@ pub enum Node {
     /// A name that is looked up as a member of a struct rather than in a scope: a field name,
     /// a method name, or the name after `.` in a [`MemberExpression`].
     IdentifierName,
+    /// The name of a loop in a [`LabeledStatement`], or the loop a [`BreakStatement`] or
+    /// [`ContinueStatement`] jumps to. Labels are apart from every other name, so a label can
+    /// share its name with a variable.
+    LabelIdentifier,
     /// `self`, the receiver of the method it is in.
     SelfExpression,
     Float64Type,
@@ -461,6 +468,52 @@ pub struct DoWhileStatement {
     pub body: NodeIndex,
     /// Any expression. A struct literal needs no parentheses, because no block follows it.
     pub test: NodeIndex,
+}
+
+/// A loop with a label, which a `break` or `continue` in it can name to jump to that loop
+/// from inside a loop nested in it. Only a loop can have a label. Its span covers the label
+/// and the loop.
+///
+/// ## Example
+/// ```skank
+/// outer: while a { while b { break outer; } }
+/// // <- label
+/// //     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ body
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LabeledStatement {
+    /// A `LabelIdentifier`.
+    pub label: NodeIndex,
+    /// A `WhileStatement` or a `DoWhileStatement`.
+    pub body: NodeIndex,
+}
+
+/// A `break` statement, which ends a loop: the innermost one it is in, or the one its label
+/// names.
+///
+/// ## Example
+/// ```skank
+/// break outer;
+/// //    ^^^^^ label
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BreakStatement {
+    /// A `LabelIdentifier`. [`NodeIndex::NULL`] for a bare `break;`.
+    pub label: NodeIndex,
+}
+
+/// A `continue` statement, which ends the current run of the body of a loop, the innermost
+/// one it is in, or the one its label names, and goes on to test its condition.
+///
+/// ## Example
+/// ```skank
+/// continue outer;
+/// //       ^^^^^ label
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ContinueStatement {
+    /// A `LabelIdentifier`. [`NodeIndex::NULL`] for a bare `continue;`.
+    pub label: NodeIndex,
 }
 
 /// Statements in braces: the body of a function, the consequent or alternate of an

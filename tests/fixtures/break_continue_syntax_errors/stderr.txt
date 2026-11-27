@@ -1,0 +1,59 @@
+error: Expected a declaration, but found `outer`
+ --> input.skank:2:1
+  |
+2 | outer: while true {}
+  | ^^^^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: Expected a declaration, but found `while`
+ --> input.skank:2:8
+  |
+2 | outer: while true {}
+  |        ^^^^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: `break` is a reserved keyword and cannot be used as a name
+ --> input.skank:7:9
+  |
+7 |     let break = 1;
+  |         ^^^^^
+  = help: Choose a different name
+
+error: `continue` is a reserved keyword and cannot be used as a name
+ --> input.skank:8:9
+  |
+8 |     let continue = 2;
+  |         ^^^^^^^^
+  = help: Choose a different name
+
+error: Only a loop can have a label
+  --> input.skank:10:5
+   |
+10 |     label: let b = 2;
+   |     ^^^^^
+   = help: Remove the label, or move it right before a `while` or `do`
+
+error: Only a loop can have a label
+  --> input.skank:11:5
+   |
+11 |     label: if a > 0 {}
+   |     ^^^^^
+   = help: Remove the label, or move it right before a `while` or `do`
+
+error: Expected `;` after the break statement, but found `}`
+  --> input.skank:13:24
+   |
+13 |     while true { break }
+   |                        ^
+
+error: Expected `;` after the continue statement, but found `b`
+  --> input.skank:14:29
+   |
+14 |     while true { continue a b; }
+   |                             ^
+
+error: Expected `;` after the break statement, but found `1`
+  --> input.skank:15:24
+   |
+15 |     while true { break 1; }
+   |                        ^

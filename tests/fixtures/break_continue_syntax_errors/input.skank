@@ -1,0 +1,16 @@
+// a labeled loop is only allowed in a function
+outer: while true {}
+
+fn main() {
+    let a = 1;
+    // `break` and `continue` are keywords
+    let break = 1;
+    let continue = 2;
+    // only a loop can have a label
+    label: let b = 2;
+    label: if a > 0 {}
+    // a jump ends with `;`, and is followed by a label at most
+    while true { break }
+    while true { continue a b; }
+    while true { break 1; }
+}

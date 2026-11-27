@@ -1,0 +1,73 @@
+error: `break` can only be used inside a loop
+ --> input.skank:3:5
+  |
+3 |     break;
+  |     ^^^^^
+  = help: Remove the `break` statement
+
+error: `continue` can only be used inside a loop
+ --> input.skank:4:5
+  |
+4 |     continue;
+  |     ^^^^^^^^
+  = help: Remove the `continue` statement
+
+error: `break` can only be used inside a loop
+ --> input.skank:7:13
+  |
+7 |             break;
+  |             ^^^^^
+  = help: Remove the `break` statement
+
+error: Cannot find a loop labeled `outer` around this `break`
+  --> input.skank:19:23
+   |
+19 |                 break outer;
+   |                       ^^^^^
+
+error: Cannot find a loop labeled `missing` around this `continue`
+  --> input.skank:24:22
+   |
+24 |             continue missing;
+   |                      ^^^^^^^
+
+error: The label `outer` is already used by an enclosing loop
+  --> input.skank:27:9
+   |
+27 |         outer: while b {}
+   |         ^^^^^
+   = help: Rename this label
+
+error: The label `inner` is already used by an enclosing loop
+  --> input.skank:29:13
+   |
+29 |             inner: while b {}
+   |             ^^^^^
+   = help: Rename this label
+
+error: Cannot find a loop labeled `outer` around this `break`
+  --> input.skank:33:11
+   |
+33 |     break outer;
+   |           ^^^^^
+
+error: Function `breakOutOfDo` must return a value of type `Float64`
+  --> input.skank:38:29
+   |
+38 | fn breakOutOfDo(b: Bool) -> Float64 {
+   |                             ^^^^^^^
+   = help: Add a `return` statement
+
+error: Function `continueOuterDo` must return a value of type `Float64`
+  --> input.skank:47:32
+   |
+47 | fn continueOuterDo(b: Bool) -> Float64 {
+   |                                ^^^^^^^
+   = help: Add a `return` statement
+
+error: Function `whileTrueBreak` must return a value of type `Float64`
+  --> input.skank:55:24
+   |
+55 | fn whileTrueBreak() -> Float64 {
+   |                        ^^^^^^^
+   = help: Add a `return` statement
