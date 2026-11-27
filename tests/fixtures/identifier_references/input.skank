@@ -16,10 +16,10 @@ fn main() {
     let VALUE = Value - value;
 
     // names that a target reserves, read back
-    let self = 1.5;
-    let fun = self * 2;
-    let this = fun - self;
+    let init = 1.5;
+    let fun = init * 2;
+    let this = fun - init;
     let _ = this % fun;
-    let typeof = -_ + self;
+    let typeof = -_ + init;
     let Any = typeof * this / fun;
 }

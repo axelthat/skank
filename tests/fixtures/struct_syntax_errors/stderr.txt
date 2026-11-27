@@ -1,0 +1,135 @@
+error: Only a method can take `self`
+ --> input.skank:2:6
+  |
+2 | fn f(self) {}
+  |      ^^^^
+  = help: Declare the function in an impl block, or remove the `self` parameter
+
+error: Only a method can take `self`
+ --> input.skank:3:6
+  |
+3 | fn g(&mut self) {}
+  |      ^^^^^^^^^
+  = help: Declare the function in an impl block, or remove the `self` parameter
+
+error: `self` can only be the first parameter
+ --> input.skank:5:22
+  |
+5 |     fn h(a: Float64, &self) {}
+  |                      ^^^^^
+  = help: Move `self` to the start of the parameter list
+
+error: Expected `self` after `&`, but found `a`
+ --> input.skank:7:11
+  |
+7 |     fn i(&a: Float64) {}
+  |           ^
+  = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected `self` after `&mut`, but found `a`
+ --> input.skank:8:15
+  |
+8 |     fn j(&mut a) {}
+  |               ^
+  = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected `self` after `mut`, but found `a`
+ --> input.skank:9:14
+  |
+9 |     fn k(mut a: Float64) {}
+  |              ^
+  = help: Parameters are immutable, and only `self` can be `mut`, as in `mut self`
+
+error: A type cannot be a reference
+  --> input.skank:10:13
+   |
+10 |     fn l(a: &Float64) {}
+   |             ^
+   = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected a method declaration, but found `let`
+  --> input.skank:12:5
+   |
+12 |     let x = 1;
+   |     ^^^
+   = help: Only functions can be declared in an impl block
+
+error: Expected the name of a struct after `impl`, but found `{`
+  --> input.skank:15:6
+   |
+15 | impl { }
+   |      ^
+   = help: Name the struct the methods are for, such as `impl User {}`
+
+error: Expected `:` after the field name, but found `Float64`
+  --> input.skank:16:14
+   |
+16 | struct A { a Float64 }
+   |              ^^^^^^^
+   = help: Give the field a type, such as `age: Float64`
+
+error: Expected `,` or `}` in the struct fields, but found `b`
+  --> input.skank:17:23
+   |
+17 | struct B { a: Float64 b: Bool }
+   |                       ^
+
+error: skank has no references
+  --> input.skank:21:13
+   |
+21 |     let a = &b;
+   |             ^
+   = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected `:` after the field name, but found `}`
+  --> input.skank:23:25
+   |
+23 |     let u = User { name };
+   |                         ^
+   = help: Give the field a value, such as `age: 40`
+
+error: Expected `,` or `}` in the struct literal, but found `age`
+  --> input.skank:24:28
+   |
+24 |     let v = User { name: 1 age: 2 };
+   |                            ^^^
+
+error: Expected `,` or `}` in the struct literal, but found `;`
+  --> input.skank:25:24
+   |
+25 |     let w = User { a: 1;
+   |                        ^
+
+error: Expected a field or method name after `.`, but found `;`
+  --> input.skank:27:15
+   |
+27 |     let x = a.;
+   |               ^
+
+error: `fn` is a reserved keyword and cannot be used as a name
+  --> input.skank:28:15
+   |
+28 |     let y = a.fn;
+   |               ^^
+   = help: Choose a different name
+
+error: A struct can only be declared at the top level
+  --> input.skank:30:5
+   |
+30 |     struct D { x: Float64 }
+   |     ^^^^^^
+   = help: Move it out of the function
+
+error: An impl block can only be declared at the top level
+  --> input.skank:31:5
+   |
+31 |     impl D {}
+   |     ^^^^
+   = help: Move it out of the function
+
+error: Invalid assignment target
+  --> input.skank:32:5
+   |
+32 |     f() = 2;
+   |     ^^^
+   = help: Only a variable or a field can be assigned to

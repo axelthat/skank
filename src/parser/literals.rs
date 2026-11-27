@@ -6,6 +6,17 @@ impl Parser<'_> {
     /// Parses the name a declaration introduces. `expected` describes it in the error reported
     /// when the name is missing, such as "a variable name".
     pub(super) fn parse_binding_identifier(&mut self, expected: &str) -> Option<NodeIndex> {
+        self.parse_name(Node::BindingIdentifier, expected)
+    }
+
+    /// Parses a name that is looked up as a member of a struct, such as a field name.
+    /// `expected` describes it as for [`Parser::parse_binding_identifier`].
+    pub(super) fn parse_identifier_name(&mut self, expected: &str) -> Option<NodeIndex> {
+        self.parse_name(Node::IdentifierName, expected)
+    }
+
+    /// Parses an identifier as `node`, a `BindingIdentifier` or an `IdentifierName`.
+    fn parse_name(&mut self, node: Node, expected: &str) -> Option<NodeIndex> {
         let token = self.current_token;
         if token.kind != TokenKind::Identifier {
             if token.kind.is_keyword() {
@@ -21,7 +32,7 @@ impl Parser<'_> {
         }
 
         self.advance()?;
-        Some(self.tree.add_node(Node::BindingIdentifier, token.span))
+        Some(self.tree.add_node(node, token.span))
     }
 
     /// Parses a string literal with interpolations, from its [`TokenKind::StringHead`], as yuku

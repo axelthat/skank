@@ -4,6 +4,9 @@ use crate::ast::{Node, NodeIndex};
 impl Checker<'_, '_> {
     pub(super) fn check_statement(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            // The parser has reported a struct or impl block in a function body, which is left
+            // unchecked, since nothing can refer to it.
+            Node::StructDeclaration(_) | Node::ImplDeclaration(_) => {}
             Node::VariableDeclaration(declaration) => {
                 self.check_variable_declaration(declaration);
             }
@@ -14,6 +17,15 @@ impl Checker<'_, '_> {
             }
             Node::ReturnStatement(statement) => self.check_return_statement(node, statement),
             Node::Program(_)
+            | Node::FieldDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::TypeReference
+            | Node::SelfType
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_)
             | Node::AssignmentExpression(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)

@@ -1,0 +1,69 @@
+// A struct is a value: assigning, passing or returning it copies it, so changing one copy
+// never changes another. skank has no output yet, so this checks that every target compiles
+// and runs the copies.
+struct Point { x: Float64, y: Float64 }
+struct Line { from: Point, to: Point, name: String }
+
+impl Point {
+    fn origin() -> Self { return Self { x: 0, y: 0 }; }
+    fn moved(mut self, by: Float64) -> Point { self.x += by; return self; }
+    fn shift(&mut self, by: Float64) { self.x += by; self.y += by; }
+    fn me(&self) -> Point { return self; }
+}
+
+impl Line {
+    fn start(&self) -> Point { return self.from; }
+    fn stretch(&mut self) {
+        self.to.shift(1);
+        fn again() { self.to.x += 1; }
+        again();
+    }
+}
+
+fn keep(p: Point) -> Point { return p; }
+
+fn main() {
+    // a declaration copies
+    let mut a = Point { x: 1, y: 2 };
+    let b = a;
+    a.x = 10;
+    let b_unchanged = b.x == 1;
+
+    // an assignment copies
+    let mut c = Point.origin();
+    c = a;
+    a.y = 20;
+    let c_unchanged = c.y == 2;
+
+    // a field value copies, and so does reading a field
+    let mut line = Line { from: a, to: b, name: "l" };
+    a.x = 99;
+    let mut start = line.start();
+    start.x = 5;
+    let mut from = line.from;
+    from.y = 7;
+    let line_unchanged = line.from.x == 10 && line.from.y == 20;
+
+    // `mut self` changes its own copy, `&mut self` the value it is called on
+    let moved = a.moved(1);
+    line.stretch();
+    a.shift(1);
+    let changed = moved.x == 100 && a.x == 100 && line.to.x == 3;
+
+    // arguments and returned values copy
+    let mut kept = keep(a);
+    kept.x = 0;
+    let mut me = a.me();
+    me.x = 0;
+    let a_unchanged = a.x == 100;
+
+    // a nested function changing a captured struct does not change an earlier copy
+    let mut shared = Point { x: 1, y: 1 };
+    fn bump() { shared.x += 1; }
+    let snapshot = keep(shared);
+    bump();
+    let snapshot_unchanged = snapshot.x == 1 && shared.x == 2;
+
+    // strings in structs are equal when their Unicode scalars are, as with `==` on strings
+    let scalars = Line { from: a, to: a, name: "\u{E9}" } != Line { from: a, to: a, name: "e\u{301}" };
+}

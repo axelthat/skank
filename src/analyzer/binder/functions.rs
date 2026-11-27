@@ -29,14 +29,28 @@ impl Binder<'_, '_> {
         self.bind_function_body(declaration);
     }
 
-    /// Binds the parameters and statements of a function in a new scope.
+    /// Binds the types, the parameters and the statements of a function, the parameters and
+    /// statements in a new scope. A method's `self` is a parameter too.
     pub(super) fn bind_function_body(&mut self, declaration: FunctionDeclaration) {
-        self.scopes.push(Default::default());
-
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");
         };
         // Children are read by position because reporting mutates the tree.
+        for position in 0..params.items.len {
+            let parameter = self.tree.children(params.items)[position as usize];
+            let Node::FormalParameter(formal) = *self.tree.node(parameter) else {
+                unreachable!("a parameter list holds parameters");
+            };
+            self.bind_type(formal.type_annotation);
+        }
+        if !declaration.return_type.is_null() {
+            self.bind_type(declaration.return_type);
+        }
+
+        self.scopes.push(Default::default());
+        if !params.receiver.is_null() {
+            self.declare_self(params.receiver);
+        }
         for position in 0..params.items.len {
             let parameter = self.tree.children(params.items)[position as usize];
             let Node::FormalParameter(formal) = *self.tree.node(parameter) else {

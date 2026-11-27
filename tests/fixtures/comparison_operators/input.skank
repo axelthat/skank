@@ -38,7 +38,7 @@ fn main() {
     let computed = t == (1 < 2);
 
     // names that a target reserves
-    let self = 3;
-    let this = self <= 3;
+    let init = 3;
+    let this = init <= 3;
     let fun = this != result;
 }

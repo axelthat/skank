@@ -118,19 +118,35 @@ pub struct Diagnostic {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Node {
     Program(Program),
+    StructDeclaration(StructDeclaration),
+    FieldDeclaration(FieldDeclaration),
+    ImplDeclaration(ImplDeclaration),
     FunctionDeclaration(FunctionDeclaration),
     FormalParameters(FormalParameters),
+    SelfParameter(SelfParameter),
     FormalParameter(FormalParameter),
     FunctionBody(FunctionBody),
     VariableDeclaration(VariableDeclaration),
     ReturnStatement(ReturnStatement),
     ExpressionStatement(ExpressionStatement),
     BindingIdentifier,
-    /// A name read as a value, such as `a` in `let b = a + 1;`.
+    /// A name read as a value, such as `a` in `let b = a + 1;`. The analyzer also accepts the
+    /// name of a struct, as the object of a [`MemberExpression`] that calls a static method.
     IdentifierReference,
+    /// A name that is looked up as a member of a struct rather than in a scope: a field name,
+    /// a method name, or the name after `.` in a [`MemberExpression`].
+    IdentifierName,
+    /// `self`, the receiver of the method it is in.
+    SelfExpression,
     Float64Type,
     BoolType,
     StringType,
+    /// The name of a struct used as a type, such as `User` in `let a: User = b;`.
+    TypeReference,
+    /// `Self`, the struct of the `impl` block it is in. It is used as a type, as the name of a
+    /// [`StructExpression`], and as the object of a [`MemberExpression`] that calls a static
+    /// method.
+    SelfType,
     IntegerLiteral,
     FloatLiteral,
     /// `true` or `false`.
@@ -149,16 +165,70 @@ pub enum Node {
     AssignmentExpression(AssignmentExpression),
     ParenthesizedExpression(ParenthesizedExpression),
     CallExpression(CallExpression),
+    MemberExpression(MemberExpression),
+    StructExpression(StructExpression),
+    FieldInitializer(FieldInitializer),
 }
 
 /// The root of a tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Program {
-    /// `FunctionDeclaration`s, the only declarations allowed at the top level.
+    /// `FunctionDeclaration`s, `StructDeclaration`s and `ImplDeclaration`s, the only
+    /// declarations allowed at the top level.
     pub body: IndexRange,
 }
 
-/// A function declaration, at the top level or nested in a function body.
+/// A struct declaration, at the top level. Its span covers the braces.
+///
+/// ## Example
+/// ```skank
+/// struct User { name: String, age: Float64 }
+/// //     ^^^^ name
+/// //            ^^^^^^^^^^^^ fields[0]
+/// //                          ^^^^^^^^^^^^ fields[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StructDeclaration {
+    /// A `BindingIdentifier`.
+    pub name: NodeIndex,
+    /// `FieldDeclaration`s, in source order.
+    pub fields: IndexRange,
+}
+
+/// A field of a struct.
+///
+/// ## Example
+/// ```skank
+/// struct User { age: Float64 }
+/// //            ^^^ name
+/// //                 ^^^^^^^ type_annotation
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldDeclaration {
+    /// An `IdentifierName`.
+    pub name: NodeIndex,
+    /// Any type.
+    pub type_annotation: NodeIndex,
+}
+
+/// The methods of a struct, at the top level. Its span covers the braces.
+///
+/// ## Example
+/// ```skank
+/// impl User { fn age(&self) -> Float64 { return self.age; } }
+/// //   ^^^^ target
+/// //          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ methods[0]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImplDeclaration {
+    /// A `TypeReference`.
+    pub target: NodeIndex,
+    /// `FunctionDeclaration`s, in source order.
+    pub methods: IndexRange,
+}
+
+/// A function declaration, at the top level, nested in a function body, or a method in an
+/// `ImplDeclaration`.
 ///
 /// ## Example
 /// ```skank
@@ -170,7 +240,8 @@ pub struct Program {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FunctionDeclaration {
-    /// A `BindingIdentifier`.
+    /// A `BindingIdentifier`, or an `IdentifierName` for a method, which is looked up as a
+    /// member of its struct instead of in a scope.
     pub name: NodeIndex,
     /// A `FormalParameters`.
     pub params: NodeIndex,
@@ -184,14 +255,36 @@ pub struct FunctionDeclaration {
 ///
 /// ## Example
 /// ```skank
-/// fn add(a: Float64, b: Float64) {}
-/// //     ^^^^^^^^^^ items[0]
-/// //                 ^^^^^^^^^^ items[1]
+/// fn add(&self, a: Float64, b: Float64) {}
+/// //     ^^^^^ receiver
+/// //            ^^^^^^^^^^ items[0]
+/// //                        ^^^^^^^^^^ items[1]
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FormalParameters {
+    /// A `SelfParameter`. [`NodeIndex::NULL`] for a function that is not a method, or a static
+    /// method.
+    pub receiver: NodeIndex,
     /// `FormalParameter`s, in source order.
     pub items: IndexRange,
+}
+
+/// The receiver of a method, which is always its first parameter. `&` is the only place
+/// skank allows a reference.
+///
+/// ## Example
+/// ```skank
+/// fn rename(&mut self, name: String) { self.name = name; }
+/// //        ^ reference
+/// //         ^^^ mutable
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfParameter {
+    /// Whether the method works on the value it is called on, written `&self` or
+    /// `&mut self`, rather than on a copy of it, written `self` or `mut self`.
+    pub reference: bool,
+    /// Whether the method can change `self`.
+    pub mutable: bool,
 }
 
 /// A function parameter, which is positional and immutable, and has no default value.
@@ -245,7 +338,8 @@ pub struct VariableDeclaration {
     pub init: NodeIndex,
 }
 
-/// An assignment to a variable, which must be mutable. It is parsed as an expression, as in
+/// An assignment to a variable or a field, whose root, such as `a` in `a.b.c = 1`, must be
+/// mutable. It is parsed as an expression, as in
 /// yuku, but it produces no value, so the analyzer accepts it only as the expression of an
 /// `ExpressionStatement`.
 ///
@@ -258,7 +352,8 @@ pub struct VariableDeclaration {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AssignmentExpression {
-    /// An `IdentifierReference`.
+    /// An `IdentifierReference`, or a `MemberExpression` that the analyzer accepts only when
+    /// it names a field.
     pub target: NodeIndex,
     pub operator: AssignmentOperator,
     /// Any expression.
@@ -512,8 +607,59 @@ pub struct ParenthesizedExpression {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CallExpression {
-    /// Any expression. The analyzer accepts only a name that refers to a function.
+    /// Any expression. The analyzer accepts only a name that refers to a function, or a
+    /// `MemberExpression` that names a method.
     pub callee: NodeIndex,
     /// Any expressions, in source order.
     pub arguments: IndexRange,
+}
+
+/// An access to a field or a method, as in yuku, where the property is always a name.
+///
+/// ## Example
+/// ```skank
+/// user.name
+/// // <- object
+/// //   ^^^^ property
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemberExpression {
+    /// Any expression. The analyzer also accepts an `IdentifierReference` naming a struct, or
+    /// `SelfType`, when the property is a static method.
+    pub object: NodeIndex,
+    /// An `IdentifierName`.
+    pub property: NodeIndex,
+}
+
+/// A struct literal, which sets every field of the struct in declaration order.
+///
+/// ## Example
+/// ```skank
+/// User { name: "Nick", age: 40 }
+/// // <- name
+/// //     ^^^^^^^^^^^^ fields[0]
+/// //                   ^^^^^^^ fields[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StructExpression {
+    /// A `TypeReference` or `SelfType`.
+    pub name: NodeIndex,
+    /// `FieldInitializer`s, in source order.
+    pub fields: IndexRange,
+}
+
+/// A field of a struct literal and its value.
+///
+/// ## Example
+/// ```skank
+/// User { age: 40 }
+/// //     ^^^ name
+/// //          ^^ value
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FieldInitializer {
+    /// An `IdentifierName`.
+    pub name: NodeIndex,
+    /// Any expression.
+    pub value: NodeIndex,
 }

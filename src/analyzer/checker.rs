@@ -2,10 +2,11 @@ mod assignments;
 mod expressions;
 mod functions;
 mod statements;
+mod structs;
 mod types;
 mod variables;
 
-use super::semantic::{Semantic, Type};
+use super::semantic::{Semantic, SymbolId, Type};
 use crate::ast::{Diagnostic, Node, NodeIndex, Tree};
 use crate::token::Span;
 
@@ -16,6 +17,12 @@ pub(super) struct Checker<'a, 'source> {
     semantic: &'a mut Semantic,
     /// The functions enclosing the current node, innermost last.
     functions: Vec<FunctionContext>,
+    /// The type of `self` in the methods of the current `impl` block, [`Type::Error`] when the
+    /// block's struct is unknown, which has been reported already.
+    self_type: Type,
+    /// Whether the current node can run, as in the binder. Only the checker knows which calls
+    /// change their object, so it records those, see [`Semantic::symbol_usage`].
+    reachable: bool,
 }
 
 /// A function whose body is being checked.
@@ -36,23 +43,44 @@ impl<'a, 'source> Checker<'a, 'source> {
             tree,
             semantic,
             functions: Vec::new(),
+            self_type: Type::Error,
+            reachable: true,
         };
 
-        // Every top-level signature is checked before any body, so a call can be checked
-        // whatever the order of the functions. Children are read by position because reporting
-        // mutates the tree.
-        for pass in [
-            Checker::check_function_signature,
-            Checker::check_function_body,
-        ] {
-            for position in 0..program.body.len {
-                let node = checker.tree.children(program.body)[position as usize];
-                let Node::FunctionDeclaration(declaration) = *checker.tree.node(node) else {
-                    unreachable!("the program holds only functions");
-                };
-                pass(&mut checker, declaration);
+        // Every top-level signature and field type is checked before any body, so a body can
+        // use any function or field, whatever the order of the declarations. Children are read
+        // by position because reporting mutates the tree.
+        for position in 0..program.body.len {
+            let node = checker.tree.children(program.body)[position as usize];
+            match *checker.tree.node(node) {
+                Node::FunctionDeclaration(declaration) => {
+                    checker.check_function_signature(declaration);
+                }
+                Node::StructDeclaration(declaration) => checker.check_fields(declaration),
+                _ => {}
             }
         }
+        checker.check_struct_cycles();
+        for position in 0..program.body.len {
+            let node = checker.tree.children(program.body)[position as usize];
+            match *checker.tree.node(node) {
+                Node::FunctionDeclaration(declaration) => checker.check_function_body(declaration),
+                Node::ImplDeclaration(declaration) => checker.check_methods(declaration),
+                _ => {}
+            }
+        }
+    }
+
+    /// The type as written in skank source, for diagnostics.
+    fn type_name(&self, value_type: Type) -> &'source str {
+        let Type::Struct(id) = value_type else {
+            return value_type.name();
+        };
+        let declaration = self.semantic.struct_info(id).declaration;
+        let Node::StructDeclaration(declaration) = *self.tree.node(declaration) else {
+            unreachable!("a struct is declared by a struct declaration");
+        };
+        self.tree.text(declaration.name)
     }
 
     /// The type of the expression at `node`, which is used as a value. An expression that
@@ -69,7 +97,8 @@ impl<'a, 'source> Checker<'a, 'source> {
             inner = expression.expression;
         }
         let (message, help) = match *self.tree.node(inner) {
-            // Only a call to a function can be void, and its callee is a name.
+            // Only a call to a function or a method can be void, and its callee is a name or a
+            // member access.
             Node::CallExpression(expression) => {
                 let name = self.tree.text(expression.callee);
                 (format!("`{name}` does not return a value"), None)
@@ -97,10 +126,17 @@ impl<'a, 'source> Checker<'a, 'source> {
         if source_type != target_type {
             let message = format!(
                 "Type `{}` is not assignable to type `{}`",
-                source_type.name(),
-                target_type.name()
+                self.type_name(source_type),
+                self.type_name(target_type)
             );
             self.report(self.tree.span(node), message, None);
+        }
+    }
+
+    /// Records that the symbol with the given id is changed, when the current node can run.
+    fn mark_assigned(&mut self, symbol: SymbolId) {
+        if self.reachable {
+            self.semantic.mark_assigned(symbol);
         }
     }
 

@@ -1,0 +1,59 @@
+// Struct and member names that Swift, Kotlin or TypeScript reserve, or that would clash with a
+// name the generated code uses.
+struct Double { constructor: Float64, prototype: Float64, Companion: Float64, inout: Float64, _: Float64, class: Bool, init: String }
+struct number { name: String }
+struct Suppress {}
+struct MainKt {}
+struct Equatable {}
+struct JvmField {}
+struct Boolean {}
+struct Any {}
+struct undefined {}
+struct class {}
+
+impl Double {
+    fn toString(&self) -> String { return self.init; }
+    fn hashCode(&self) -> Float64 { return self.constructor; }
+    fn wait(&self) {}
+    fn notify(&self) {}
+    fn notifyAll(self) {}
+    fn default() -> Double {
+        return Double { constructor: 1, prototype: 2, Companion: 3, inout: 4, _: 5, class: true, init: "i" };
+    }
+    fn getName(&self) -> String { return self.init; }
+}
+
+// A method named like a getter or setter of a field.
+impl number {
+    fn getName(&self) -> String { return self.name; }
+    fn setName(&mut self, name: String) { self.name = name; }
+    fn length() -> Float64 { return 3; }
+}
+
+impl Any {
+    // expression statements whose value is unused
+    fn unused(&self) {
+        self;
+        Any {};
+        self == self;
+    }
+}
+
+fn main() {
+    let mut d = Double.default();
+    d.constructor += 1;
+    d.Companion = d.prototype + d.inout + d._;
+    let read = d.hashCode() == 2 && d.class && d.toString() == "i" && d.getName() == "i";
+    d.wait();
+    d.notify();
+    d.notifyAll();
+
+    let mut n = number { name: "a" };
+    n.setName("b");
+    let named = n.getName() == "b" && number.length() == 3;
+
+    let all = Suppress {} == Suppress {} && MainKt {} == MainKt {} && Equatable {} == Equatable {}
+        && JvmField {} == JvmField {} && Boolean {} == Boolean {} && undefined {} == undefined {}
+        && class {} == class {};
+    Any {}.unused();
+}

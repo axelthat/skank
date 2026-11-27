@@ -161,11 +161,11 @@ impl<'source> Lexer<'source> {
                 b'=' => self.scan_punctuation(TokenKind::NotEqual, 2),
                 _ => self.scan_punctuation(TokenKind::LogicalNot, 1),
             }),
-            // a lone `&` or `|` starts no token yet
-            b'&' => match self.peek(1) {
-                b'&' => Ok(self.scan_punctuation(TokenKind::LogicalAnd, 2)),
-                _ => Err(self.scan_unexpected_character()),
-            },
+            b'&' => Ok(match self.peek(1) {
+                b'&' => self.scan_punctuation(TokenKind::LogicalAnd, 2),
+                _ => self.scan_punctuation(TokenKind::Ampersand, 1),
+            }),
+            // a lone `|` starts no token yet
             b'|' => match self.peek(1) {
                 b'|' => Ok(self.scan_punctuation(TokenKind::LogicalOr, 2)),
                 _ => Err(self.scan_unexpected_character()),
@@ -185,7 +185,7 @@ impl<'source> Lexer<'source> {
             b')' => Ok(self.scan_punctuation(TokenKind::RightParen, 1)),
             b'{' => Ok(self.scan_punctuation(TokenKind::LeftBrace, 1)),
             b'}' => Ok(self.scan_punctuation(TokenKind::RightBrace, 1)),
-            b'.' => Err(self.scan_dot()),
+            b'.' => self.scan_dot(),
             _ => Err(self.scan_unexpected_character()),
         }
     }
@@ -392,16 +392,18 @@ impl<'source> Lexer<'source> {
         self.token(kind, start)
     }
 
-    // A dot never starts a token, but `.5` deserves a better error than a stray dot.
-    fn scan_dot(&mut self) -> LexicalError {
+    /// Scans a [`TokenKind::Dot`]. A dot followed by a digit, such as `.5`, is a float literal
+    /// without an integer part rather than a member access, because no name starts with a
+    /// digit, so it gets a more helpful error.
+    fn scan_dot(&mut self) -> Result<Token, LexicalError> {
         if !self.peek(1).is_ascii_digit() {
-            return self.scan_unexpected_character();
+            return Ok(self.scan_punctuation(TokenKind::Dot, 1));
         }
 
         let start = self.cursor;
         self.cursor += 1;
         self.skip_digits();
-        self.error(LexicalErrorKind::MissingIntegerDigits, start)
+        Err(self.error(LexicalErrorKind::MissingIntegerDigits, start))
     }
 
     #[cold]

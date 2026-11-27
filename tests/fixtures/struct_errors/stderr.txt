@@ -1,0 +1,342 @@
+error: `User` is already declared in this scope
+ --> input.skank:3:8
+  |
+3 | struct User { x: Float64 }
+  |        ^^^^
+  = help: Rename this struct
+
+error: `main` must be a function
+ --> input.skank:7:8
+  |
+7 | struct main { a: Float64 }
+  |        ^^^^
+  = help: Rename the struct, and add the entrypoint, such as `fn main() {}`
+
+error: `name` is already declared in `User`
+ --> input.skank:2:43
+  |
+2 | struct User { name: String, age: Float64, name: Bool }
+  |                                           ^^^^
+  = help: Rename this field
+
+error: Cannot find `Nope` in this scope
+ --> input.skank:6:21
+  |
+6 | struct C { unknown: Nope, f: helper }
+  |                     ^^^^
+
+error: `helper` is a function, not a struct
+ --> input.skank:6:30
+  |
+6 | struct C { unknown: Nope, f: helper }
+  |                              ^^^^^^
+
+error: `age` is already declared in `User`
+  --> input.skank:10:8
+   |
+10 |     fn age(&self) -> Float64 { return 1; }
+   |        ^^^
+   = help: Rename this method
+
+error: `User` already has an impl block
+  --> input.skank:16:6
+   |
+16 | impl User {}
+   |      ^^^^
+   = help: Declare every method of a struct in a single impl block
+
+error: `helper` is a function, not a struct
+  --> input.skank:17:6
+   |
+17 | impl helper {}
+   |      ^^^^^^
+   = help: An impl block declares the methods of a struct
+
+error: Cannot find `Missing` in this scope
+  --> input.skank:18:6
+   |
+18 | impl Missing {}
+   |      ^^^^^^^
+
+error: A static method has no `self`
+  --> input.skank:11:31
+   |
+11 |     fn new() -> Self { return self; }
+   |                               ^^^^
+   = help: Take `self` as the first parameter, such as `&self`
+
+error: `Self` can only be used in an impl block or a struct declaration
+  --> input.skank:29:13
+   |
+29 |     let a = Self.new();
+   |             ^^^^
+   = help: Name the struct instead
+
+error: `self` can only be used in a method
+  --> input.skank:30:13
+   |
+30 |     let b = self;
+   |             ^^^^
+
+error: `Self` can only be used in an impl block or a struct declaration
+  --> input.skank:31:5
+   |
+31 |     Self {};
+   |     ^^^^
+   = help: Name the struct instead
+
+error: Cannot find `Nope` in this scope
+  --> input.skank:38:19
+   |
+38 |     let unknown = Nope { a: 1 };
+   |                   ^^^^
+
+error: `helper` is a function, not a struct
+  --> input.skank:39:20
+   |
+39 |     let function = helper { a: 1 };
+   |                    ^^^^^^
+
+error: `helper` is a function, not a struct
+  --> input.skank:69:12
+   |
+69 |     let e: helper = 1;
+   |            ^^^^^^
+
+error: Cannot find `Nope` in this scope
+  --> input.skank:70:12
+   |
+70 |     let g: Nope = 1;
+   |            ^^^^
+
+error: Field `b` makes `A` contain itself
+ --> input.skank:4:15
+  |
+4 | struct A { b: B }
+  |               ^
+  = help: A struct cannot contain itself, directly or through other structs, because its values would never end
+
+error: Field `a` makes `B` contain itself
+ --> input.skank:5:15
+  |
+5 | struct B { a: A, me: Self, ok: Float64 }
+  |               ^
+  = help: A struct cannot contain itself, directly or through other structs, because its values would never end
+
+error: Field `me` makes `B` contain itself
+ --> input.skank:5:22
+  |
+5 | struct B { a: A, me: Self, ok: Float64 }
+  |                      ^^^^
+  = help: A struct cannot contain itself, directly or through other structs, because its values would never end
+
+error: Cannot assign to `self.name`, because `self` is not mutable
+  --> input.skank:12:23
+   |
+12 |     fn reads(&self) { self.name = "a"; self.setAge(1); }
+   |                       ^^^^^^^^^
+   = help: Take `&mut self` as the first parameter
+
+error: Cannot call `setAge`, which takes `&mut self`, because `self` is not mutable
+  --> input.skank:12:40
+   |
+12 |     fn reads(&self) { self.name = "a"; self.setAge(1); }
+   |                                        ^^^^^^^^^^^
+   = help: Take `&mut self` as the first parameter
+
+error: Cannot assign to `self.age`, because `self` is not mutable
+  --> input.skank:14:24
+   |
+14 |     fn byValue(self) { self.age = 1; }
+   |                        ^^^^^^^^
+   = help: Take `&mut self` as the first parameter
+
+error: Cannot assign to `p.age`, because `p` is a parameter
+  --> input.skank:23:5
+   |
+23 |     p.age = 1;
+   |     ^^^^^
+   = help: Copy the parameter into a `let mut` variable first
+
+error: Cannot call `setAge`, which takes `&mut self`, because `p` is a parameter
+  --> input.skank:24:5
+   |
+24 |     p.setAge(1);
+   |     ^^^^^^^^
+   = help: Copy the parameter into a `let mut` variable first
+
+error: Field `name` must come before field `age`
+  --> input.skank:34:28
+   |
+34 |     let u = User { age: 1, name: "a" };
+   |                            ^^^^
+   = help: Set the fields in the order the struct declares them
+
+error: Field `name` is already set
+  --> input.skank:35:31
+   |
+35 |     let v = User { name: "a", name: "b", age: 1 };
+   |                               ^^^^
+   = help: Remove one of the values
+
+error: Type `Float64` is not assignable to type `String`
+  --> input.skank:36:26
+   |
+36 |     let w = User { name: 1 };
+   |                          ^
+
+error: Missing field `age` in `User`
+  --> input.skank:36:13
+   |
+36 |     let w = User { name: 1 };
+   |             ^^^^
+   = help: Set every field of the struct
+
+error: `User` has no field `nope`
+  --> input.skank:37:39
+   |
+37 |     let x = User { name: "a", age: 1, nope: 2, new: 1 };
+   |                                       ^^^^
+
+error: `new` is a method of `User`, not a field
+  --> input.skank:37:48
+   |
+37 |     let x = User { name: "a", age: 1, nope: 2, new: 1 };
+   |                                                ^^^
+
+error: `User` is a struct and cannot be used as a value
+  --> input.skank:42:13
+   |
+42 |     let y = User.age;
+   |             ^^^^
+   = help: Read fields from a value of the struct
+
+error: `User` is a struct and cannot be used as a value
+  --> input.skank:43:13
+   |
+43 |     let z = User;
+   |             ^^^^
+   = help: Create a value with a struct literal, such as `User { ... }`
+
+error: `User` is a struct and cannot be used as a value
+  --> input.skank:44:14
+   |
+44 |     let f = (User).new();
+   |              ^^^^
+   = help: Create a value with a struct literal, such as `User { ... }`
+
+error: Cannot assign to `User`, because it is a struct
+  --> input.skank:45:5
+   |
+45 |     User = 1;
+   |     ^^^^
+
+error: `User` has no field `nope`
+  --> input.skank:48:15
+   |
+48 |     let n = u.nope;
+   |               ^^^^
+
+error: `setAge` is a method and cannot be used as a value
+  --> input.skank:49:13
+   |
+49 |     let m = u.setAge;
+   |             ^^^^^^^^
+   = help: Call the method with `()`
+
+error: `new` is a static method, so it must be called on `User`
+  --> input.skank:50:5
+   |
+50 |     u.new();
+   |     ^^^^^
+
+error: `setAge` takes `self`, so it must be called on a value of `User`
+  --> input.skank:51:5
+   |
+51 |     User.setAge(1);
+   |     ^^^^^^^^^^^
+
+error: `String` has no method `foo`
+  --> input.skank:52:12
+   |
+52 |     u.name.foo();
+   |            ^^^
+
+error: `Float64` has no field `x`
+  --> input.skank:53:11
+   |
+53 |     u.age.x;
+   |           ^
+
+error: `helper` is a function and cannot be used as a value
+  --> input.skank:54:5
+   |
+54 |     helper.x = 1;
+   |     ^^^^^^
+   = help: Call the function with `()`
+
+error: Cannot call `setAge`, which takes `&mut self`, because `u` is not mutable
+  --> input.skank:55:5
+   |
+55 |     u.setAge("a", 2);
+   |     ^^^^^^^^
+   = help: Declare the variable with `let mut`
+
+error: Expected 1 argument, but found 2
+  --> input.skank:55:5
+   |
+55 |     u.setAge("a", 2);
+   |     ^^^^^^^^^^^^^^^^
+
+error: Type `String` is not assignable to type `Float64`
+  --> input.skank:55:14
+   |
+55 |     u.setAge("a", 2);
+   |              ^^^
+
+error: Cannot call `setAge`, which takes `&mut self`, because `u` is not mutable
+  --> input.skank:58:5
+   |
+58 |     u.setAge(1);
+   |     ^^^^^^^^
+   = help: Declare the variable with `let mut`
+
+error: Cannot assign to `u.age`, because `u` is not mutable
+  --> input.skank:59:5
+   |
+59 |     u.age = 2;
+   |     ^^^^^
+   = help: Declare the variable with `let mut`
+
+error: Cannot call `setAge`, which takes `&mut self`, because `User.new()` is a temporary value
+  --> input.skank:60:5
+   |
+60 |     User.new().setAge(1);
+   |     ^^^^^^^^^^^^^^^^^
+   = help: Store the value in a `let mut` variable first
+
+error: Cannot assign to `User.new().age`, because `User.new()` is a temporary value
+  --> input.skank:61:5
+   |
+61 |     User.new().age = 3;
+   |     ^^^^^^^^^^^^^^
+   = help: Store the value in a `let mut` variable first
+
+error: A value of struct `User` cannot be interpolated
+  --> input.skank:64:8
+   |
+64 |     "\(u)";
+   |        ^
+   = help: Interpolate its fields instead, such as `\(user.name)`
+
+error: Operator `<` cannot be applied to types `User` and `User`
+  --> input.skank:65:13
+   |
+65 |     let c = u < u;
+   |             ^^^^^
+
+error: Operator `==` cannot be applied to types `User` and `Float64`
+  --> input.skank:66:13
+   |
+66 |     let d = u == 1;
+   |             ^^^^^^

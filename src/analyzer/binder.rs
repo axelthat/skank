@@ -2,6 +2,7 @@ mod assignments;
 mod expressions;
 mod functions;
 mod statements;
+mod structs;
 mod variables;
 
 use std::collections::HashMap;
@@ -17,13 +18,28 @@ pub(super) struct Binder<'a, 'source> {
     tree: &'a mut Tree<'source>,
     semantic: Semantic,
     /// The scopes enclosing the current node, innermost last, each mapping the names declared
-    /// in it so far to their symbols. The first is the top level, which holds the functions,
-    /// and each function body adds one, which holds its parameters and locals.
+    /// in it so far to their symbols. The first is the top level, which holds the functions and
+    /// structs, and each function body adds one, which holds its parameters and locals, and a
+    /// method's `self`.
     scopes: Vec<HashMap<&'source str, SymbolId>>,
     /// Whether the current node can run, which it cannot after a `return` in the same body,
     /// or anywhere in a function declared there. Reads and assignments are only recorded in
     /// code that can run, because codegen drops the rest, see [`Semantic::symbol_usage`].
     reachable: bool,
+    /// The struct that `Self` names at the current node.
+    self_struct: SelfStruct,
+}
+
+/// The struct that `Self` names, which is the struct of the enclosing `impl` block or struct
+/// declaration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SelfStruct {
+    /// Outside every `impl` block and struct declaration, where `Self` names nothing.
+    None,
+    /// The struct with this symbol.
+    Struct(SymbolId),
+    /// Inside an `impl` block whose struct is unknown, which has been reported already.
+    Unknown,
 }
 
 impl<'a, 'source> Binder<'a, 'source> {
@@ -36,22 +52,43 @@ impl<'a, 'source> Binder<'a, 'source> {
             tree,
             scopes: vec![HashMap::new()],
             reachable: true,
+            self_struct: SelfStruct::None,
         };
 
-        // Every top-level function is declared before any body is bound, so a function can
-        // call any other, whatever their order. Children are read by position because
-        // reporting mutates the tree.
+        // Every top-level function and struct is declared before anything else is bound, so
+        // they can refer to each other, whatever their order. Then the members of every struct
+        // are declared before any body is bound, so a body can use any member. Children are
+        // read by position because reporting mutates the tree.
         for position in 0..program.body.len {
             let node = binder.tree.children(program.body)[position as usize];
-            binder.declare_function(node);
+            match *binder.tree.node(node) {
+                Node::FunctionDeclaration(_) => binder.declare_function(node),
+                Node::StructDeclaration(declaration) => binder.declare_struct(node, declaration),
+                Node::ImplDeclaration(_) => {}
+                _ => unreachable!("not a top-level declaration: {node:?}"),
+            }
         }
         binder.check_main(program.body);
+        // Fields before methods, so a method that redeclares a field is the one reported.
         for position in 0..program.body.len {
             let node = binder.tree.children(program.body)[position as usize];
-            let Node::FunctionDeclaration(declaration) = *binder.tree.node(node) else {
-                unreachable!("the program holds only functions");
-            };
-            binder.bind_function_body(declaration);
+            if let Node::StructDeclaration(declaration) = *binder.tree.node(node) {
+                binder.bind_fields(declaration);
+            }
+        }
+        for position in 0..program.body.len {
+            let node = binder.tree.children(program.body)[position as usize];
+            if let Node::ImplDeclaration(declaration) = *binder.tree.node(node) {
+                binder.declare_methods(node, declaration);
+            }
+        }
+        for position in 0..program.body.len {
+            let node = binder.tree.children(program.body)[position as usize];
+            match *binder.tree.node(node) {
+                Node::FunctionDeclaration(declaration) => binder.bind_function_body(declaration),
+                Node::ImplDeclaration(declaration) => binder.bind_methods(declaration),
+                _ => {}
+            }
         }
 
         binder.semantic
@@ -89,6 +126,8 @@ impl<'a, 'source> Binder<'a, 'source> {
                 SymbolKind::Variable => "Rename this variable",
                 SymbolKind::Parameter => "Rename this parameter",
                 SymbolKind::Function => "Rename this function",
+                SymbolKind::Struct => "Rename this struct",
+                SymbolKind::SelfParameter => unreachable!("`self` is a keyword"),
             };
             self.report(
                 self.tree.span(binding),
@@ -131,7 +170,15 @@ impl<'a, 'source> Binder<'a, 'source> {
 
         let declaration = self.semantic.symbol(symbol).declaration;
         let Node::FunctionDeclaration(declaration) = *self.tree.node(declaration) else {
-            unreachable!("a top-level symbol declares a function");
+            let Node::StructDeclaration(declaration) = *self.tree.node(declaration) else {
+                unreachable!("a top-level symbol declares a function or a struct");
+            };
+            self.report(
+                self.tree.span(declaration.name),
+                "`main` must be a function".to_owned(),
+                Some("Rename the struct, and add the entrypoint, such as `fn main() {}`"),
+            );
+            return;
         };
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");

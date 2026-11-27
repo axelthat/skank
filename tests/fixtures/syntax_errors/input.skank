@@ -3,6 +3,5 @@ fn main() {
     let c: = 1;
     let let = 1;
     1;
-    let h: Foo = 1;
     // `main` is left unclosed, so the next statement ends at the end of the file
     let a = 1

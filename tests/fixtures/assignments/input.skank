@@ -23,10 +23,10 @@ fn main() {
     other = true;
 
     // names that a target reserves
-    let mut self = 3;
-    self %= 2;
+    let mut init = 3;
+    init %= 2;
     let mut fun = 1.5;
-    fun /= self;
+    fun /= init;
     let mut this: Bool = other;
     this = false;
 }

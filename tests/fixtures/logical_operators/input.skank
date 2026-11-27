@@ -32,7 +32,7 @@ fn main() {
     flag = flag && !(t == f);
 
     // names that a target reserves
-    let self = !c;
-    let this = self == !self;
+    let init = !c;
+    let this = init == !init;
     let fun = t && !this;
 }

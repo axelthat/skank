@@ -1,14 +1,16 @@
-use crate::analyzer::{Semantic, Type};
+use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, Node, NodeIndex, ReturnStatement, StringInterpolation, Tree,
-    UnaryExpression, UnaryOperator, VariableDeclaration,
+    FunctionDeclaration, MemberExpression, Node, NodeIndex, ReturnStatement, StringInterpolation,
+    StructExpression, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 use crate::keyword::RESERVED_WORD;
 
 use super::INDENT;
 
-/// Generates a TypeScript module: every function, followed by a call to `main`. It always ends
+/// Generates a TypeScript module: every function and struct, followed by a call to `main`. A
+/// struct is a class, whose generated `skankCopy` and `skankEquals` methods give it the value
+/// semantics of a struct, see [`super::needs_copy`]. It always ends
 /// with `export {};`, which makes TypeScript treat it as a module whatever the compiler
 /// options. A script would share the global scope with names such as `name` and `length`,
 /// which would then be rejected as names.
@@ -21,12 +23,22 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         semantic,
         output: String::with_capacity(tree.source().len()),
         depth: 0,
+        receiver: "this",
+        in_method: false,
     };
-    for &function in tree.children(program.body) {
-        let Node::FunctionDeclaration(declaration) = *tree.node(function) else {
-            unreachable!("the program holds only functions");
-        };
-        generator.emit_function_declaration(declaration);
+    for &declaration in tree.children(program.body) {
+        match *tree.node(declaration) {
+            Node::FunctionDeclaration(function) => {
+                generator.emit_function_declaration(function);
+            }
+            Node::StructDeclaration(_) => {
+                let id = super::declared_struct(tree, semantic, declaration);
+                generator.emit_class(id);
+            }
+            // its methods are emitted in the class of its struct
+            Node::ImplDeclaration(_) => continue,
+            _ => unreachable!("not a top-level declaration: {declaration:?}"),
+        }
         generator.output.push_str("\n\n");
     }
     generator.output.push_str("main();\n");
@@ -40,15 +52,42 @@ struct TypeScript<'a, 'source> {
     output: String,
     /// The number of blocks enclosing the current statement.
     depth: u32,
+    /// What `self` is emitted as in the current method: `this`, or the method's copy of it,
+    /// see [`super::copies_self`].
+    receiver: &'static str,
+    /// Whether the current node is in a method, where a nested function is emitted as an
+    /// arrow function, because a `function` has a `this` of its own, so it could not read
+    /// the method's.
+    in_method: bool,
 }
 
 impl TypeScript<'_, '_> {
     /// Emits a function, without a line break after its closing brace. A function without a
-    /// return type gets none, which TypeScript infers as `void`.
+    /// return type gets none, which TypeScript infers as `void`. In a method, it is an arrow
+    /// function assigned to a constant, see [`TypeScript::in_method`]. Since a skank function
+    /// can only be called after its declaration, it makes no difference that a constant, unlike
+    /// a `function`, is not hoisted.
     fn emit_function_declaration(&mut self, declaration: FunctionDeclaration) {
-        let tree = self.tree;
+        if self.in_method {
+            self.output.push_str("const ");
+            self.emit_name(declaration.name);
+            self.output.push_str(" = ");
+            self.emit_parameters(declaration);
+            self.output.push_str(" => ");
+            self.emit_block(declaration.body, None);
+            self.output.push(';');
+            return;
+        }
         self.output.push_str("function ");
         self.emit_name(declaration.name);
+        self.emit_parameters(declaration);
+        self.output.push(' ');
+        self.emit_block(declaration.body, None);
+    }
+
+    /// Emits the parameter list of a function, without `self`, followed by its return type.
+    fn emit_parameters(&mut self, declaration: FunctionDeclaration) {
+        let tree = self.tree;
         self.output.push('(');
         for (position, &parameter) in super::parameters(tree, declaration.params)
             .iter()
@@ -69,20 +108,167 @@ impl TypeScript<'_, '_> {
             self.output.push_str(": ");
             self.emit_type(declaration.return_type);
         }
+    }
+
+    /// Emits a class with a field for every field of the struct, a constructor that sets them
+    /// in declaration order, `skankCopy`, `skankEquals`, and every method.
+    fn emit_class(&mut self, id: StructId) {
+        let tree = self.tree;
+        let semantic = self.semantic;
+        let fields = &semantic.struct_info(id).fields;
+
+        self.output.push_str("class ");
+        self.emit_struct_name(id);
+        self.output.push_str(" {\n");
+        self.depth += 1;
+
+        for field in fields {
+            self.emit_indent();
+            self.emit_member_name(field.name);
+            self.output.push_str(": ");
+            self.emit_value_type(field.field_type);
+            self.output.push_str(";\n");
+        }
+        if !fields.is_empty() {
+            self.output.push('\n');
+        }
+
+        // The parameters are named as the fields, but as variables, so a reserved word is
+        // renamed, as `emit_name` does.
+        self.emit_indent();
+        self.output.push_str("constructor(");
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_name(field.name);
+            self.output.push_str(": ");
+            self.emit_value_type(field.field_type);
+        }
+        if fields.is_empty() {
+            self.output.push_str(") {}\n");
+        } else {
+            self.output.push_str(") {\n");
+            self.depth += 1;
+            for field in fields {
+                self.emit_indent();
+                self.output.push_str("this.");
+                self.emit_member_name(field.name);
+                self.output.push_str(" = ");
+                self.emit_name(field.name);
+                self.output.push_str(";\n");
+            }
+            self.depth -= 1;
+            self.emit_indent();
+            self.output.push_str("}\n");
+        }
+
+        // A field that holds a struct is copied and compared by that struct's own methods.
+        self.output.push('\n');
+        self.emit_indent();
+        self.output.push_str("skankCopy(): ");
+        self.emit_struct_name(id);
+        self.output.push_str(" {\n");
+        self.depth += 1;
+        self.emit_indent();
+        self.output.push_str("return new ");
+        self.emit_struct_name(id);
+        self.output.push('(');
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.output.push_str("this.");
+            self.emit_member_name(field.name);
+            if let Type::Struct(_) = field.field_type {
+                self.output.push_str(".skankCopy()");
+            }
+        }
+        self.output.push_str(");\n");
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push_str("}\n\n");
+
+        self.emit_indent();
+        self.output.push_str("skankEquals(other: ");
+        self.emit_struct_name(id);
+        self.output.push_str("): boolean {\n");
+        self.depth += 1;
+        self.emit_indent();
+        self.output.push_str("return ");
+        if fields.is_empty() {
+            self.output.push_str("true");
+        }
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(" && ");
+            }
+            self.output.push_str("this.");
+            self.emit_member_name(field.name);
+            if let Type::Struct(_) = field.field_type {
+                self.output.push_str(".skankEquals(other.");
+                self.emit_member_name(field.name);
+                self.output.push(')');
+            } else {
+                self.output.push_str(" === other.");
+                self.emit_member_name(field.name);
+            }
+        }
+        self.output.push_str(";\n");
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push_str("}\n");
+
+        for &method in super::methods(tree, semantic, id) {
+            self.output.push('\n');
+            self.emit_indent();
+            self.emit_method(super::function(tree, method));
+            self.output.push('\n');
+        }
+
+        self.depth -= 1;
+        self.output.push('}');
+    }
+
+    /// Emits a method, without a line break after its closing brace. A method without `self`
+    /// is static. One that takes `mut self` and changes it starts by copying `this`.
+    fn emit_method(&mut self, declaration: FunctionDeclaration) {
+        let receiver = super::receiver(self.tree, declaration);
+        if receiver.is_none() {
+            self.output.push_str("static ");
+        }
+        self.emit_member_name(declaration.name);
+        self.emit_parameters(declaration);
         self.output.push(' ');
-        self.emit_block(declaration.body);
+
+        let copies_self = super::copies_self(self.tree, self.semantic, declaration);
+        let saved = (self.receiver, self.in_method);
+        self.receiver = if copies_self {
+            super::SELF_COPY
+        } else {
+            "this"
+        };
+        self.in_method = true;
+        let prologue = copies_self.then_some("const skankSelf = this.skankCopy();");
+        self.emit_block(declaration.body, prologue);
+        (self.receiver, self.in_method) = saved;
     }
 
     /// Emits the braces of a function body around the statements that can run, see
-    /// [`super::reachable_statements`].
-    fn emit_block(&mut self, body: NodeIndex) {
+    /// [`super::reachable_statements`], after the `prologue` line, if any.
+    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
         let statements = super::reachable_statements(self.tree, body);
-        if statements.is_empty() {
+        if statements.is_empty() && prologue.is_none() {
             self.output.push_str("{}");
             return;
         }
         self.output.push_str("{\n");
         self.depth += 1;
+        if let Some(prologue) = prologue {
+            self.emit_indent();
+            self.output.push_str(prologue);
+            self.output.push('\n');
+        }
         for &statement in statements {
             self.emit_statement(statement);
         }
@@ -112,6 +298,17 @@ impl TypeScript<'_, '_> {
             }
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::Program(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::TypeReference
+            | Node::SelfType
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
             | Node::FunctionBody(_)
@@ -147,10 +344,9 @@ impl TypeScript<'_, '_> {
         // `let a = 1; let b = 2; let c = a == b;` would not compile.
         let symbol = self.semantic.node_symbol(declaration.binding);
         self.output.push_str(": ");
-        self.output
-            .push_str(type_name(self.semantic.symbol_type(symbol)));
+        self.emit_value_type(self.semantic.symbol_type(symbol));
         self.output.push_str(" = ");
-        self.emit_expression(declaration.init);
+        self.emit_value(declaration.init);
         self.output.push_str(";\n");
     }
 
@@ -158,13 +354,13 @@ impl TypeScript<'_, '_> {
         self.output.push_str("return");
         if !statement.argument.is_null() {
             self.output.push(' ');
-            self.emit_expression(statement.argument);
+            self.emit_value(statement.argument);
         }
         self.output.push_str(";\n");
     }
 
     fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
-        self.emit_name(expression.target);
+        self.emit_expression(expression.target);
         self.output.push_str(match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
@@ -173,24 +369,99 @@ impl TypeScript<'_, '_> {
             AssignmentOperator::DivideAssign => " /= ",
             AssignmentOperator::RemainderAssign => " %= ",
         });
-        self.emit_expression(expression.value);
+        self.emit_value(expression.value);
     }
 
+    /// Emits a call. The callee is a name, or a member access that names a method.
     fn emit_call_expression(&mut self, expression: CallExpression) {
         let tree = self.tree;
-        self.emit_name(expression.callee);
+        self.emit_expression(expression.callee);
         self.output.push('(');
         for (position, &argument) in tree.children(expression.arguments).iter().enumerate() {
             if position > 0 {
                 self.output.push_str(", ");
             }
-            self.emit_expression(argument);
+            self.emit_value(argument);
         }
         self.output.push(')');
     }
 
+    /// Emits a member access, on a value, or on a class for a static method.
+    fn emit_member_expression(&mut self, expression: MemberExpression) {
+        self.emit_expression(expression.object);
+        self.output.push('.');
+        self.emit_member_name(expression.property);
+    }
+
+    /// Emits a struct literal as a call to the constructor, whose parameters are in
+    /// declaration order, the order the analyzer requires of the fields.
+    fn emit_struct_expression(&mut self, expression: StructExpression) {
+        let tree = self.tree;
+        self.output.push_str("new ");
+        self.emit_struct_name(super::type_struct(self.semantic, expression.name));
+        self.output.push('(');
+        for (position, &field) in tree.children(expression.fields).iter().enumerate() {
+            let Node::FieldInitializer(field) = *tree.node(field) else {
+                unreachable!("a struct literal holds field initializers");
+            };
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_value(field.value);
+        }
+        self.output.push(')');
+    }
+
+    /// Emits the expression at `node`, which is used as a value, followed by a call to
+    /// `skankCopy` when it is a struct that something else holds, see [`super::needs_copy`].
+    fn emit_value(&mut self, node: NodeIndex) {
+        self.emit_expression(node);
+        if super::needs_copy(self.tree, self.semantic, node) {
+            self.output.push_str(".skankCopy()");
+        }
+    }
+
+    /// Emits the TypeScript spelling of `value_type`.
+    fn emit_value_type(&mut self, value_type: Type) {
+        match value_type {
+            Type::Float64 => self.output.push_str("number"),
+            Type::Bool => self.output.push_str("boolean"),
+            Type::String => self.output.push_str("string"),
+            Type::Struct(id) => self.emit_struct_name(id),
+            Type::Unresolved | Type::Error => {
+                unreachable!("codegen runs on error-free trees only")
+            }
+            Type::Void => unreachable!("no value has the type Void"),
+        }
+    }
+
+    /// Emits the name of the class of a struct. A name that TypeScript rejects for a class is
+    /// prefixed with the word no skank name may contain, as [`TypeScript::emit_name`] does.
+    fn emit_struct_name(&mut self, id: StructId) {
+        let name = super::struct_name(self.tree, self.semantic, id);
+        if is_reserved(name) || is_reserved_class_name(name) {
+            self.output.push_str(RESERVED_WORD);
+        }
+        self.output.push_str(name);
+    }
+
+    /// Emits the name of a field or method. A reserved word can name a member, but a class
+    /// cannot have a member named `constructor`, which would be its constructor, or a static
+    /// one named `prototype`, so these are prefixed as [`TypeScript::emit_name`] does.
+    fn emit_member_name(&mut self, node: NodeIndex) {
+        let name = self.tree.text(node);
+        if matches!(name, "constructor" | "prototype") {
+            self.output.push_str(RESERVED_WORD);
+        }
+        self.output.push_str(name);
+    }
+
     /// Emits the type annotation at `node`.
     fn emit_type(&mut self, node: NodeIndex) {
+        if matches!(self.tree.node(node), Node::TypeReference | Node::SelfType) {
+            self.emit_struct_name(super::type_struct(self.semantic, node));
+            return;
+        }
         self.output.push_str(match *self.tree.node(node) {
             Node::Float64Type => "number",
             Node::BoolType => "boolean",
@@ -215,7 +486,18 @@ impl TypeScript<'_, '_> {
             | Node::UnaryExpression(_)
             | Node::AssignmentExpression(_)
             | Node::ParenthesizedExpression(_)
-            | Node::CallExpression(_) => unreachable!("not a type: {node:?}"),
+            | Node::CallExpression(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::TypeReference
+            | Node::SelfType
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_) => unreachable!("not a type: {node:?}"),
         });
     }
 
@@ -231,11 +513,19 @@ impl TypeScript<'_, '_> {
 
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::SelfExpression => self.output.push_str(self.receiver),
+            // the class of a static method call, see super::type_object
+            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
+            Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
+                Some(id) => self.emit_struct_name(id),
+                None => self.emit_name(node),
+            },
+            Node::MemberExpression(expression) => self.emit_member_expression(expression),
+            Node::StructExpression(expression) => self.emit_struct_expression(expression),
             // Every TypeScript number is a double already, so literals are copied as written.
             Node::IntegerLiteral | Node::FloatLiteral => {
                 self.output.push_str(self.tree.text(node));
             }
-            Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
             // TypeScript has every skank escape, with the same meaning, so a literal is copied
@@ -264,15 +554,34 @@ impl TypeScript<'_, '_> {
             | Node::Float64Type
             | Node::BoolType
             | Node::StringType
-            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+            | Node::StringSegment
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::TypeReference
+            | Node::FieldInitializer(_) => unreachable!("not an expression: {node:?}"),
         }
     }
 
+    /// Emits a binary operation. Two structs are equal when their fields are, which their
+    /// class's `skankEquals` tells.
     fn emit_binary_expression(&mut self, expression: BinaryExpression) {
         let is_equality = matches!(
             expression.operator,
             BinaryOperator::Equal | BinaryOperator::NotEqual
         );
+        if is_equality && let Type::Struct(_) = self.semantic.node_type(expression.left) {
+            if expression.operator == BinaryOperator::NotEqual {
+                self.output.push('!');
+            }
+            self.emit_operand(expression.left);
+            self.output.push_str(".skankEquals(");
+            self.emit_expression(expression.right);
+            self.output.push(')');
+            return;
+        }
         let left_literal = self.literal_type(expression.left);
         match left_literal {
             // TypeScript rejects `===` between two literal types that cannot be equal
@@ -478,13 +787,20 @@ fn is_reserved(name: &str) -> bool {
     )
 }
 
-/// The TypeScript spelling of `value_type`.
-fn type_name(value_type: Type) -> &'static str {
-    match value_type {
-        Type::Float64 => "number",
-        Type::Bool => "boolean",
-        Type::String => "string",
-        Type::Unresolved | Type::Error => unreachable!("codegen runs on error-free trees only"),
-        Type::Void => unreachable!("no value has the type Void"),
-    }
+/// Whether TypeScript rejects `name` as the name of a class, which it does for the names of
+/// its primitive types. Checked with `tsc --strict` by declaring a class of each name.
+fn is_reserved_class_name(name: &str) -> bool {
+    matches!(
+        name,
+        "any"
+            | "bigint"
+            | "boolean"
+            | "never"
+            | "number"
+            | "object"
+            | "string"
+            | "symbol"
+            | "undefined"
+            | "unknown"
+    )
 }

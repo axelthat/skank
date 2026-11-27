@@ -1,7 +1,7 @@
-use super::Parser;
+use super::{AMPERSAND_HELP, Parser};
 use crate::ast::{
-    BinaryExpression, BinaryOperator, CallExpression, Node, NodeIndex, ParenthesizedExpression,
-    UnaryExpression, UnaryOperator,
+    BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, MemberExpression, Node,
+    NodeIndex, ParenthesizedExpression, StructExpression, UnaryExpression, UnaryOperator,
 };
 use crate::token::{Span, TokenKind, precedence};
 
@@ -40,7 +40,7 @@ impl Parser<'_> {
     }
 
     /// Parses the operation that the current token, an infix operator of `precedence`, applies
-    /// to `left`: a call, an assignment, or a binary operation.
+    /// to `left`: a call, a member access, an assignment, or a binary operation.
     ///
     /// Unlike yuku, there is no unexpected token to report here. Every token with a precedence
     /// is one of these operators, and a token without one never gets here: it ends the
@@ -48,6 +48,7 @@ impl Parser<'_> {
     fn parse_infix(&mut self, left: NodeIndex, precedence: u8) -> Option<NodeIndex> {
         match self.current_token.kind {
             TokenKind::LeftParen => self.parse_call_expression(left),
+            TokenKind::Dot => self.parse_member_expression(left),
             kind if kind.is_assignment_operator() => {
                 self.parse_assignment_expression(left, precedence)
             }
@@ -87,7 +88,8 @@ impl Parser<'_> {
         self.parse_primary()
     }
 
-    /// Parses a literal, a name, or a parenthesized expression.
+    /// Parses a literal, a name, `self`, `Self`, a struct literal, or a parenthesized
+    /// expression.
     fn parse_primary(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
@@ -95,9 +97,20 @@ impl Parser<'_> {
             TokenKind::FloatLiteral => Node::FloatLiteral,
             TokenKind::True | TokenKind::False => Node::BooleanLiteral,
             TokenKind::StringLiteral => Node::StringLiteral,
-            TokenKind::Identifier => Node::IdentifierReference,
+            TokenKind::Identifier | TokenKind::SelfType => {
+                return self.parse_name_or_struct_expression();
+            }
+            TokenKind::SelfValue => Node::SelfExpression,
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             TokenKind::StringHead => return self.parse_string_interpolation(),
+            TokenKind::Ampersand => {
+                self.report(
+                    token.span,
+                    "skank has no references".to_owned(),
+                    Some(AMPERSAND_HELP),
+                );
+                return None;
+            }
             _ => {
                 self.report_expected("an expression", None);
                 return None;
@@ -106,6 +119,118 @@ impl Parser<'_> {
 
         self.advance()?;
         Some(self.tree.add_node(node, token.span))
+    }
+
+    /// Parses a name or `Self`, which starts a struct literal when `{` follows it, as in
+    /// `User { name: "Nick" }`. Otherwise a name is an `IdentifierReference`, and `Self` is
+    /// kept as a `SelfType`, which the analyzer accepts only before a static method call.
+    ///
+    /// No statement yet starts with an expression followed by a block, such as Rust's
+    /// `if a { ... }`, so a `{` after a name always starts a struct literal. When one is added,
+    /// its condition must forbid struct literals, as Rust does.
+    fn parse_name_or_struct_expression(&mut self) -> Option<NodeIndex> {
+        let token = self.current_token;
+        let is_self_type = token.kind == TokenKind::SelfType;
+        self.advance()?;
+
+        if self.current_token.kind != TokenKind::LeftBrace {
+            let node = if is_self_type {
+                Node::SelfType
+            } else {
+                Node::IdentifierReference
+            };
+            return Some(self.tree.add_node(node, token.span));
+        }
+
+        let node = if is_self_type {
+            Node::SelfType
+        } else {
+            Node::TypeReference
+        };
+        let name = self.tree.add_node(node, token.span);
+        self.parse_struct_expression(name)
+    }
+
+    /// Parses `{ field: value, ... }` after the `name` of a struct literal. A trailing comma
+    /// is allowed. After an error, the rest of the literal is skipped, see
+    /// [`Parser::skip_to_closing_brace`].
+    fn parse_struct_expression(&mut self, name: NodeIndex) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::LeftBrace);
+        if self.advance().is_none() {
+            self.skip_to_closing_brace();
+            return None;
+        }
+        let expression = self.parse_struct_fields(name);
+        if expression.is_none() {
+            self.skip_to_closing_brace();
+        }
+        expression
+    }
+
+    /// Parses the fields of a struct literal after its `{`, through its `}`.
+    fn parse_struct_fields(&mut self, name: NodeIndex) -> Option<NodeIndex> {
+        let fields = self.with_scratch(|parser| {
+            while !matches!(
+                parser.current_token.kind,
+                TokenKind::RightBrace | TokenKind::Eof
+            ) {
+                let field = parser.parse_field_initializer()?;
+                parser.scratch.push(field);
+                if parser.current_token.kind != TokenKind::Comma {
+                    break;
+                }
+                parser.advance()?;
+            }
+            Some(())
+        })?;
+
+        if self.current_token.kind != TokenKind::RightBrace {
+            self.report_expected("`,` or `}` in the struct literal", None);
+            return None;
+        }
+        let end = self.current_token.span.end;
+        self.advance()?;
+
+        let span = Span {
+            start: self.tree.span(name).start,
+            end,
+        };
+        let expression = StructExpression { name, fields };
+        Some(self.tree.add_node(Node::StructExpression(expression), span))
+    }
+
+    /// Parses `field: value`. Every field is written with its value, as there is no
+    /// shorthand for a variable of the same name.
+    fn parse_field_initializer(&mut self) -> Option<NodeIndex> {
+        let name = self.parse_identifier_name("a field name")?;
+        self.expect(
+            TokenKind::Colon,
+            "`:` after the field name",
+            Some("Give the field a value, such as `age: 40`"),
+        )?;
+        let value = self.parse_expression()?;
+
+        let span = Span {
+            start: self.tree.span(name).start,
+            end: self.tree.span(value).end,
+        };
+        let field = FieldInitializer { name, value };
+        Some(self.tree.add_node(Node::FieldInitializer(field), span))
+    }
+
+    /// Parses `.name` after `object`.
+    fn parse_member_expression(&mut self, object: NodeIndex) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::Dot);
+        self.advance()?;
+
+        let property = self.parse_identifier_name("a field or method name after `.`")?;
+
+        let span = Span {
+            start: self.tree.span(object).start,
+            end: self.tree.span(property).end,
+        };
+        let expression = MemberExpression { object, property };
+        Some(self.tree.add_node(Node::MemberExpression(expression), span))
     }
 
     /// Parses `(arguments)` after `callee`. A trailing comma is allowed.

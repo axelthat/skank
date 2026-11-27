@@ -1,15 +1,17 @@
-use crate::analyzer::{Semantic, Type};
+use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, Node, NodeIndex, ReturnStatement, StringInterpolation, Tree,
-    UnaryExpression, UnaryOperator, VariableDeclaration,
+    FunctionDeclaration, MemberExpression, Node, NodeIndex, ReturnStatement, StringInterpolation,
+    StructExpression, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
+use crate::keyword::RESERVED_WORD;
 
 use super::INDENT;
 
-/// Generates Swift code meant to be compiled as `main.swift`: every function, followed by a
-/// call to `main`, which is the only top-level code. It imports the skank runtime module only
-/// when it uses the runtime.
+/// Generates Swift code meant to be compiled as `main.swift`: every function and struct,
+/// followed by a call to `main`, which is the only top-level code. It imports the skank runtime
+/// module only when it uses the runtime. A skank struct is a Swift struct, which is a value
+/// already, so it is never copied explicitly.
 pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -20,12 +22,21 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         output: String::with_capacity(tree.source().len()),
         depth: 0,
         uses_runtime: false,
+        receiver: "self",
     };
-    for &function in tree.children(program.body) {
-        let Node::FunctionDeclaration(declaration) = *tree.node(function) else {
-            unreachable!("the program holds only functions");
-        };
-        generator.emit_function_declaration(declaration);
+    for &declaration in tree.children(program.body) {
+        match *tree.node(declaration) {
+            Node::FunctionDeclaration(function) => {
+                generator.emit_function_declaration(function);
+            }
+            Node::StructDeclaration(_) => {
+                let id = super::declared_struct(tree, semantic, declaration);
+                generator.emit_struct(id);
+            }
+            // its methods are emitted in its struct
+            Node::ImplDeclaration(_) => continue,
+            _ => unreachable!("not a top-level declaration: {declaration:?}"),
+        }
         generator.output.push_str("\n\n");
     }
     generator.output.push_str("main()\n");
@@ -43,12 +54,114 @@ struct Swift<'a, 'source> {
     depth: u32,
     /// Whether the output calls the skank runtime, so it must import it.
     uses_runtime: bool,
+    /// What `self` is emitted as in the current method: `self`, or the method's copy of it,
+    /// see [`super::copies_self`].
+    receiver: &'static str,
 }
 
 impl Swift<'_, '_> {
+    /// Emits a struct with a stored property for every field, which gives it a memberwise
+    /// initializer with a label for every field, followed by `==` and every method.
+    ///
+    /// `==` is written out rather than synthesized, because the synthesized one compares
+    /// strings as Swift does, which skank does not, see [`Swift::emit_string_equality`].
+    fn emit_struct(&mut self, id: StructId) {
+        let tree = self.tree;
+        let semantic = self.semantic;
+        let fields = &semantic.struct_info(id).fields;
+
+        self.output.push_str("struct ");
+        self.emit_struct_name(id);
+        self.output.push_str(": Equatable {\n");
+        self.depth += 1;
+
+        for field in fields {
+            self.emit_indent();
+            self.output.push_str("var ");
+            self.emit_name(field.name);
+            self.output.push_str(": ");
+            self.emit_value_type(field.field_type);
+            self.output.push('\n');
+        }
+        if !fields.is_empty() {
+            self.output.push('\n');
+        }
+
+        self.emit_indent();
+        self.output.push_str("static func == (left: ");
+        self.emit_struct_name(id);
+        self.output.push_str(", right: ");
+        self.emit_struct_name(id);
+        self.output.push_str(") -> Bool {\n");
+        self.depth += 1;
+        self.emit_indent();
+        self.output.push_str("return ");
+        if fields.is_empty() {
+            self.output.push_str("true");
+        }
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(" && ");
+            }
+            self.output.push_str("left.");
+            self.emit_name(field.name);
+            if field.field_type == Type::String {
+                self.output.push_str(".unicodeScalars.elementsEqual(right.");
+                self.emit_name(field.name);
+                self.output.push_str(".unicodeScalars)");
+            } else {
+                self.output.push_str(" == right.");
+                self.emit_name(field.name);
+            }
+        }
+        self.output.push('\n');
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push_str("}\n");
+
+        for &method in super::methods(tree, semantic, id) {
+            self.output.push('\n');
+            self.emit_indent();
+            self.emit_method(super::function(tree, method));
+            self.output.push('\n');
+        }
+
+        self.depth -= 1;
+        self.output.push('}');
+    }
+
+    /// Emits a method, without a line break after its closing brace. A method without `self`
+    /// is static, and one that takes `&mut self` is mutating. One that takes `mut self` and
+    /// changes it starts by copying `self`, which is a value, into a variable.
+    fn emit_method(&mut self, declaration: FunctionDeclaration) {
+        match super::receiver(self.tree, declaration) {
+            None => self.output.push_str("static "),
+            Some(receiver) if receiver.reference && receiver.mutable => {
+                self.output.push_str("mutating ");
+            }
+            Some(_) => {}
+        }
+        let copies_self = super::copies_self(self.tree, self.semantic, declaration);
+        let saved = self.receiver;
+        self.receiver = if copies_self {
+            super::SELF_COPY
+        } else {
+            "self"
+        };
+        let prologue = copies_self.then_some("var skankSelf = self");
+        self.emit_function_with(declaration, prologue);
+        self.receiver = saved;
+    }
+
     /// Emits a function, without a line break after its closing brace. Each parameter has no
     /// argument label, written `_`, so that calls pass arguments by position, as skank does.
     fn emit_function_declaration(&mut self, declaration: FunctionDeclaration) {
+        self.emit_function_with(declaration, None);
+    }
+
+    /// Emits a function whose body starts with the `prologue` line, if any, see
+    /// [`Swift::emit_block`].
+    fn emit_function_with(&mut self, declaration: FunctionDeclaration, prologue: Option<&str>) {
         let tree = self.tree;
         self.output.push_str("func ");
         self.emit_name(declaration.name);
@@ -74,19 +187,24 @@ impl Swift<'_, '_> {
             self.emit_type(declaration.return_type);
         }
         self.output.push(' ');
-        self.emit_block(declaration.body);
+        self.emit_block(declaration.body, prologue);
     }
 
     /// Emits the braces of a function body around the statements that can run, see
-    /// [`super::reachable_statements`].
-    fn emit_block(&mut self, body: NodeIndex) {
+    /// [`super::reachable_statements`], after the `prologue` line, if any.
+    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
         let statements = super::reachable_statements(self.tree, body);
-        if statements.is_empty() {
+        if statements.is_empty() && prologue.is_none() {
             self.output.push_str("{}");
             return;
         }
         self.output.push_str("{\n");
         self.depth += 1;
+        if let Some(prologue) = prologue {
+            self.emit_indent();
+            self.output.push_str(prologue);
+            self.output.push('\n');
+        }
         for &statement in statements {
             self.emit_statement(statement);
         }
@@ -121,6 +239,17 @@ impl Swift<'_, '_> {
             }
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::Program(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::TypeReference
+            | Node::SelfType
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
             | Node::FunctionBody(_)
@@ -179,7 +308,7 @@ impl Swift<'_, '_> {
     }
 
     fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
-        self.emit_name(expression.target);
+        self.emit_expression(expression.target);
         let operator = match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
@@ -199,9 +328,10 @@ impl Swift<'_, '_> {
         self.emit_expression(expression.value);
     }
 
+    /// Emits a call. The callee is a name, or a member access that names a method.
     fn emit_call_expression(&mut self, expression: CallExpression) {
         let tree = self.tree;
-        self.emit_name(expression.callee);
+        self.emit_expression(expression.callee);
         self.output.push('(');
         for (position, &argument) in tree.children(expression.arguments).iter().enumerate() {
             if position > 0 {
@@ -210,6 +340,67 @@ impl Swift<'_, '_> {
             self.emit_expression(argument);
         }
         self.output.push(')');
+    }
+
+    /// Emits a member access, on a value, or on a struct for a static method.
+    fn emit_member_expression(&mut self, expression: MemberExpression) {
+        self.emit_expression(expression.object);
+        self.output.push('.');
+        self.emit_name(expression.property);
+    }
+
+    /// Emits a struct literal as a call to the memberwise initializer, whose labels are the
+    /// field names in declaration order, the order the analyzer requires of the fields. A label
+    /// can be any reserved word but `inout` and `_` without backticks, and Swift warns about
+    /// backticks that are not needed.
+    fn emit_struct_expression(&mut self, expression: StructExpression) {
+        let tree = self.tree;
+        self.emit_struct_name(super::type_struct(self.semantic, expression.name));
+        self.output.push('(');
+        for (position, &field) in tree.children(expression.fields).iter().enumerate() {
+            let Node::FieldInitializer(field) = *tree.node(field) else {
+                unreachable!("a struct literal holds field initializers");
+            };
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            let label = tree.text(field.name);
+            if matches!(label, "inout" | "_") {
+                self.output.push('`');
+                self.output.push_str(label);
+                self.output.push('`');
+            } else {
+                self.output.push_str(label);
+            }
+            self.output.push_str(": ");
+            self.emit_expression(field.value);
+        }
+        self.output.push(')');
+    }
+
+    /// Emits the Swift spelling of `value_type`.
+    fn emit_value_type(&mut self, value_type: Type) {
+        match value_type {
+            Type::Float64 => self.output.push_str("Double"),
+            Type::Bool => self.output.push_str("Bool"),
+            Type::String => self.output.push_str("String"),
+            Type::Struct(id) => self.emit_struct_name(id),
+            Type::Unresolved | Type::Error => {
+                unreachable!("codegen runs on error-free trees only")
+            }
+            Type::Void => unreachable!("no value has the type Void"),
+        }
+    }
+
+    /// Emits the name of a struct. A name that Swift reserves, or that would hide a type the
+    /// generated code uses, is prefixed with the word no skank name may contain, which keeps it
+    /// from colliding.
+    fn emit_struct_name(&mut self, id: StructId) {
+        let name = super::struct_name(self.tree, self.semantic, id);
+        if is_reserved(name) || matches!(name, "Double" | "Equatable") {
+            self.output.push_str(RESERVED_WORD);
+        }
+        self.output.push_str(name);
     }
 
     /// Emits the name at `node`, in backticks when Swift reserves it.
@@ -226,6 +417,9 @@ impl Swift<'_, '_> {
 
     fn emit_type(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::TypeReference | Node::SelfType => {
+                self.emit_struct_name(super::type_struct(self.semantic, node));
+            }
             Node::Float64Type => self.output.push_str("Double"),
             Node::BoolType => self.output.push_str("Bool"),
             Node::StringType => self.output.push_str("String"),
@@ -249,12 +443,30 @@ impl Swift<'_, '_> {
             | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
+            | Node::ParenthesizedExpression(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_) => unreachable!("not a type: {node:?}"),
         }
     }
 
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::SelfExpression => self.output.push_str(self.receiver),
+            // the struct of a static method call, see super::type_object
+            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
+            Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
+                Some(id) => self.emit_struct_name(id),
+                None => self.emit_name(node),
+            },
+            Node::MemberExpression(expression) => self.emit_member_expression(expression),
+            Node::StructExpression(expression) => self.emit_struct_expression(expression),
             // Swift infers `1` as an Int, so an integer literal gets a fractional part to stay
             // a Double.
             Node::IntegerLiteral => {
@@ -262,7 +474,6 @@ impl Swift<'_, '_> {
                 self.output.push_str(".0");
             }
             Node::FloatLiteral => self.output.push_str(self.tree.text(node)),
-            Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
             // Swift has every skank escape, with the same meaning and the same limits on
@@ -291,7 +502,14 @@ impl Swift<'_, '_> {
             | Node::Float64Type
             | Node::BoolType
             | Node::StringType
-            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+            | Node::StringSegment
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::TypeReference
+            | Node::FieldInitializer(_) => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -397,12 +615,13 @@ impl Swift<'_, '_> {
 }
 
 /// Whether Swift 6 rejects `name` as a variable name unless it is in backticks. Checked with
-/// `swiftc` by declaring and reading a variable of each name.
+/// `swiftc` by declaring and reading a variable of each name. Swift's reserved words that are
+/// also skank keywords, such as `self` and `struct`, are left out, because no skank name can
+/// be one.
 fn is_reserved(name: &str) -> bool {
     matches!(
         name,
         "_" | "Any"
-            | "Self"
             | "as"
             | "associatedtype"
             | "await"
@@ -441,9 +660,7 @@ fn is_reserved(name: &str) -> bool {
             | "repeat"
             | "rethrows"
             | "return"
-            | "self"
             | "static"
-            | "struct"
             | "subscript"
             | "super"
             | "switch"

@@ -1,16 +1,16 @@
-error: Expected a function declaration, but found `let`
+error: Expected a declaration, but found `let`
  --> input.skank:2:1
   |
 2 | let top = 1;
   | ^^^
-  = help: Only functions can be declared at the top level
+  = help: Only functions, structs and impl blocks can be declared at the top level
 
-error: Expected a function declaration, but found `top`
+error: Expected a declaration, but found `top`
  --> input.skank:3:1
   |
 3 | top = 2;
   | ^^^
-  = help: Only functions can be declared at the top level
+  = help: Only functions, structs and impl blocks can be declared at the top level
 
 error: Expected `:` after the parameter name, but found `Float64`
  --> input.skank:5:20
@@ -44,7 +44,7 @@ error: Expected a type, but found `{`
   |
 9 | fn missing_return_type() -> { }
   |                             ^
-  = help: The types are `Float64`, `Bool` and `String`
+  = help: The types are `Float64`, `Bool`, `String` and the structs
 
 error: Expected `(` to start the parameter list, but found `{`
   --> input.skank:10:27

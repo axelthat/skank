@@ -4,7 +4,7 @@ use crate::ast::{CallExpression, FunctionDeclaration, Node, NodeIndex, ReturnSta
 
 impl Checker<'_, '_> {
     /// The type the function returns, [`Type::Void`] when it has no return type.
-    fn return_type(&self, declaration: FunctionDeclaration) -> Type {
+    pub(super) fn return_type(&self, declaration: FunctionDeclaration) -> Type {
         match declaration.return_type.is_null() {
             true => Type::Void,
             false => self.resolve_type(declaration.return_type),
@@ -12,7 +12,8 @@ impl Checker<'_, '_> {
     }
 
     /// Records the type the function returns as the type of its symbol, so calls can be
-    /// checked before its body is. A redeclared function has no symbol.
+    /// checked before its body is. A redeclared function has no symbol, and neither has a
+    /// method, whose calls read the type from its declaration.
     pub(super) fn check_function_signature(&mut self, declaration: FunctionDeclaration) {
         let symbol = self.semantic.node_symbol(declaration.name);
         if !symbol.is_null() {
@@ -24,10 +25,16 @@ impl Checker<'_, '_> {
     /// Computes the type of every parameter and checks every statement of the function. A
     /// function with a return type must return a value. With no control flow yet, it does
     /// exactly when a `return` is one of its statements.
+    ///
+    /// A method's `self` has the type of the struct of its `impl` block.
     pub(super) fn check_function_body(&mut self, declaration: FunctionDeclaration) {
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");
         };
+        if !params.receiver.is_null() {
+            let symbol = self.semantic.node_symbol(params.receiver);
+            self.semantic.set_symbol_type(symbol, self.self_type);
+        }
         for position in 0..params.items.len {
             let parameter = self.tree.children(params.items)[position as usize];
             let Node::FormalParameter(formal) = *self.tree.node(parameter) else {
@@ -49,11 +56,18 @@ impl Checker<'_, '_> {
         let Node::FunctionBody(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        // Children are read by position because reporting mutates the tree.
+        // The statements after a `return` cannot run, as in the binder. The body starts as
+        // reachable as the function's declaration is. Children are read by position because
+        // reporting mutates the tree.
+        let reachable = self.reachable;
         for position in 0..body.body.len {
             let statement = self.tree.children(body.body)[position as usize];
             self.check_statement(statement);
+            if matches!(self.tree.node(statement), Node::ReturnStatement(_)) {
+                self.reachable = false;
+            }
         }
+        self.reachable = reachable;
         self.functions.pop();
 
         if return_type == Type::Void {
@@ -70,7 +84,7 @@ impl Checker<'_, '_> {
                 self.tree.span(declaration.return_type),
                 format!(
                     "Function `{name}` must return a value of type `{}`",
-                    return_type.name()
+                    self.type_name(return_type)
                 ),
                 Some("Add a `return` statement"),
             );
@@ -100,7 +114,7 @@ impl Checker<'_, '_> {
                     self.tree.span(node),
                     format!(
                         "Function `{name}` must return a value of type `{}`",
-                        function.return_type.name()
+                        self.type_name(function.return_type)
                     ),
                     Some("Return a value after `return`"),
                 );
@@ -124,7 +138,8 @@ impl Checker<'_, '_> {
     }
 
     /// The type a call produces, which is the type its function returns. The callee must be a
-    /// name that refers to a function, and the arguments must match its parameters in number
+    /// name that refers to a function, or a member access that names a method, see
+    /// [`Checker::check_method_call`], and the arguments must match its parameters in number
     /// and, by position, in type.
     pub(super) fn check_call_expression(
         &mut self,
@@ -132,6 +147,9 @@ impl Checker<'_, '_> {
         expression: CallExpression,
     ) -> Type {
         let callee = expression.callee;
+        if let Node::MemberExpression(member) = *self.tree.node(callee) {
+            return self.check_method_call(node, expression, member);
+        }
         if *self.tree.node(callee) != Node::IdentifierReference {
             // Any type is accepted here, so a void call is not reported a second time, and an
             // error has been reported already, such as a function read as a value in `(f)()`.
@@ -169,6 +187,24 @@ impl Checker<'_, '_> {
         else {
             unreachable!("a function symbol is declared by a function");
         };
+        self.check_call_signature(node, expression, declaration);
+
+        // Calls only resolve to functions whose signatures are checked already: every
+        // top-level one before any body, and a nested one before the statements after it.
+        let return_type = self.semantic.symbol_type(symbol);
+        debug_assert_ne!(return_type, Type::Unresolved);
+        return_type
+    }
+
+    /// Checks that the arguments of the call at `node` match the parameters of the function
+    /// declared by `declaration` in number and, by position, in type. A method's `self` is
+    /// not among them, because it is the object the method is called on.
+    pub(super) fn check_call_signature(
+        &mut self,
+        node: NodeIndex,
+        expression: CallExpression,
+        declaration: FunctionDeclaration,
+    ) {
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");
         };
@@ -199,17 +235,11 @@ impl Checker<'_, '_> {
             );
         }
         self.check_arguments(expression, &parameter_types);
-
-        // Calls only resolve to functions whose signatures are checked already: every
-        // top-level one before any body, and a nested one before the statements after it.
-        let return_type = self.semantic.symbol_type(symbol);
-        debug_assert_ne!(return_type, Type::Unresolved);
-        return_type
     }
 
     /// Checks every argument of the call, and that each one fits the parameter type at its
     /// position, where there is one.
-    fn check_arguments(&mut self, expression: CallExpression, parameter_types: &[Type]) {
+    pub(super) fn check_arguments(&mut self, expression: CallExpression, parameter_types: &[Type]) {
         // Children are read by position because reporting mutates the tree.
         for position in 0..expression.arguments.len {
             let argument = self.tree.children(expression.arguments)[position as usize];

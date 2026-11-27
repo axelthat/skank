@@ -10,6 +10,10 @@ impl Checker<'_, '_> {
     /// [`Semantic::node_type`](crate::analyzer::Semantic::node_type).
     pub(super) fn check_expression(&mut self, node: NodeIndex) -> Type {
         let expression_type = match *self.tree.node(node) {
+            Node::SelfExpression => self.check_self_expression(node),
+            Node::SelfType => self.check_self_type_value(node),
+            Node::MemberExpression(expression) => self.check_member_value(node, expression),
+            Node::StructExpression(expression) => self.check_struct_expression(expression),
             // every number is a Float64, with or without a fractional part
             Node::IntegerLiteral | Node::FloatLiteral => Type::Float64,
             Node::BooleanLiteral => Type::Bool,
@@ -26,6 +30,13 @@ impl Checker<'_, '_> {
                 self.check_expression(expression.expression)
             }
             Node::Program(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::TypeReference
+            | Node::FieldInitializer(_)
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
@@ -43,16 +54,49 @@ impl Checker<'_, '_> {
         expression_type
     }
 
-    /// Checks every interpolated expression. A value of any type can be converted to text, so
-    /// an interpolation is always a String, even when an expression in it has an error.
+    /// Checks every interpolated expression. A value of any type but a struct can be converted
+    /// to text, so an interpolation is always a String, even when an expression in it has an
+    /// error. A struct has no text of its own, which would differ between the targets.
     fn check_string_interpolation(&mut self, interpolation: StringInterpolation) -> Type {
         // Expressions are at the odd positions, between segments. Children are read by
         // position because reporting mutates the tree.
         for position in (1..interpolation.parts.len).step_by(2) {
             let expression = self.tree.children(interpolation.parts)[position as usize];
-            self.check_value(expression);
+            let expression_type = self.check_value(expression);
+            if let Type::Struct(_) = expression_type {
+                let struct_name = self.type_name(expression_type);
+                self.report(
+                    self.tree.span(expression),
+                    format!("A value of struct `{struct_name}` cannot be interpolated"),
+                    Some("Interpolate its fields instead, such as `\\(user.name)`"),
+                );
+            }
         }
         Type::String
+    }
+
+    /// The type of `self`, which is the struct of its method. The binder has reported a `self`
+    /// outside a method already, so it is typed as an error.
+    fn check_self_expression(&mut self, node: NodeIndex) -> Type {
+        let symbol = self.semantic.node_symbol(node);
+        if symbol.is_null() {
+            return Type::Error;
+        }
+        self.semantic.symbol_type(symbol)
+    }
+
+    /// Reports `Self` used as a value, which it can only be as the struct of a static method
+    /// call, see [`Checker::check_method_call`].
+    fn check_self_type_value(&mut self, node: NodeIndex) -> Type {
+        // `Self` outside an impl block has been reported by the binder already.
+        if !self.semantic.node_symbol(node).is_null() {
+            self.report(
+                self.tree.span(node),
+                "`Self` is a struct and cannot be used as a value".to_owned(),
+                Some("Create a value with a struct literal, such as `Self { ... }`"),
+            );
+        }
+        Type::Error
     }
 
     /// The type of the symbol the reference at `node` refers to. The binder has reported an
@@ -60,19 +104,32 @@ impl Checker<'_, '_> {
     ///
     /// A function cannot be read as a value, because skank has no function types, so it can
     /// only be called, which [`Checker::check_call_expression`] handles without reading it here.
+    /// A struct cannot be read as a value either, only named in a struct literal, a type, or a
+    /// static method call.
     fn check_identifier_reference(&mut self, node: NodeIndex) -> Type {
         let symbol = self.semantic.node_symbol(node);
         if symbol.is_null() {
             return Type::Error;
         }
-        if self.semantic.symbol(symbol).kind == SymbolKind::Function {
-            let name = self.tree.text(node);
-            self.report(
-                self.tree.span(node),
-                format!("`{name}` is a function and cannot be used as a value"),
-                Some("Call the function with `()`"),
-            );
-            return Type::Error;
+        let name = self.tree.text(node);
+        match self.semantic.symbol(symbol).kind {
+            SymbolKind::Function => {
+                self.report(
+                    self.tree.span(node),
+                    format!("`{name}` is a function and cannot be used as a value"),
+                    Some("Call the function with `()`"),
+                );
+                return Type::Error;
+            }
+            SymbolKind::Struct => {
+                self.report(
+                    self.tree.span(node),
+                    format!("`{name}` is a struct and cannot be used as a value"),
+                    Some("Create a value with a struct literal, such as `User { ... }`"),
+                );
+                return Type::Error;
+            }
+            SymbolKind::Variable | SymbolKind::Parameter | SymbolKind::SelfParameter => {}
         }
         // References only resolve to earlier declarations, whose types are checked already.
         let symbol_type = self.semantic.symbol_type(symbol);
@@ -131,8 +188,8 @@ impl Checker<'_, '_> {
         let operator = operator.expect("operators have fixed text");
         let message = format!(
             "Operator `{operator}` cannot be applied to types `{}` and `{}`",
-            left_type.name(),
-            right_type.name()
+            self.type_name(left_type),
+            self.type_name(right_type)
         );
         self.report(self.tree.span(node), message, None);
         Type::Error
@@ -159,7 +216,7 @@ impl Checker<'_, '_> {
         let operator = operator.expect("operators have fixed text");
         let message = format!(
             "Operator `{operator}` cannot be applied to type `{}`",
-            argument_type.name()
+            self.type_name(argument_type)
         );
         self.report(self.tree.span(node), message, None);
         Type::Error

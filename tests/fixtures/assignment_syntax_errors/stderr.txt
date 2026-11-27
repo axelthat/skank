@@ -15,7 +15,7 @@ error: Invalid assignment target
   |
 8 |     1 = 2;
   |     ^
-  = help: Only a variable can be assigned to
+  = help: Only a variable or a field can be assigned to
 
 error: Expected an expression, but found `+`
  --> input.skank:9:8

@@ -6,6 +6,27 @@ impl Binder<'_, '_> {
     /// Resolves every name the expression at `node` reads to the symbol it refers to.
     pub(super) fn bind_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::SelfExpression => {
+                if let Some(symbol) = self.resolve_self(node) {
+                    self.mark_read(symbol);
+                }
+            }
+            // the object of a static method call, such as `Self` in `Self.new()`
+            Node::SelfType => self.bind_self_type(node),
+            // The property is a member name, which the checker resolves once it knows the type
+            // of the object.
+            Node::MemberExpression(expression) => self.bind_expression(expression.object),
+            Node::StructExpression(expression) => {
+                self.bind_type(expression.name);
+                // Children are read by position because reporting mutates the tree.
+                for position in 0..expression.fields.len {
+                    let field = self.tree.children(expression.fields)[position as usize];
+                    let Node::FieldInitializer(field) = *self.tree.node(field) else {
+                        unreachable!("a struct literal holds field initializers");
+                    };
+                    self.bind_expression(field.value);
+                }
+            }
             Node::IdentifierReference => {
                 if let Some(symbol) = self.resolve(node) {
                     self.mark_read(symbol);
@@ -43,6 +64,13 @@ impl Binder<'_, '_> {
                 }
             }
             Node::Program(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::TypeReference
+            | Node::FieldInitializer(_)
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)

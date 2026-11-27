@@ -4,18 +4,22 @@ use crate::token::Span;
 
 impl Parser<'_> {
     /// Parses the rest of `name op value` from the operator, where `op` is `=` or a compound
-    /// assignment operator, given the already parsed `target`. Only a name can be assigned to.
+    /// assignment operator, given the already parsed `target`. Only a name or a member access
+    /// can be assigned to, and the analyzer accepts a member access only when it names a field.
     pub(super) fn parse_assignment_expression(
         &mut self,
         target: NodeIndex,
         precedence: u8,
     ) -> Option<NodeIndex> {
         debug_assert!(self.current_token.kind.is_assignment_operator());
-        if *self.tree.node(target) != Node::IdentifierReference {
+        if !matches!(
+            self.tree.node(target),
+            Node::IdentifierReference | Node::MemberExpression(_)
+        ) {
             self.report(
                 self.tree.span(target),
                 "Invalid assignment target".to_owned(),
-                Some("Only a variable can be assigned to"),
+                Some("Only a variable or a field can be assigned to"),
             );
             return None;
         }

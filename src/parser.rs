@@ -3,6 +3,7 @@ mod expressions;
 mod functions;
 mod literals;
 mod statements;
+mod structs;
 mod types;
 mod variables;
 
@@ -38,6 +39,10 @@ impl Context {
     const NONE: Context = Context(0);
     /// Inside a function body, where `return` is allowed.
     const IN_FUNCTION: Context = Context(1 << 0);
+    /// Inside the braces of an `impl` block, where a function is a method, so it may take a
+    /// `self` parameter. It does not cross into a method body, so a function nested in a
+    /// method is not a method.
+    const IN_IMPL: Context = Context(1 << 1);
 
     /// Whether every context of `other` is set in `self`.
     const fn contains(self, other: Context) -> bool {
@@ -68,15 +73,22 @@ impl<'source> Parser<'source> {
         let body = self
             .with_scratch(|parser| {
                 while parser.current_token.kind != TokenKind::Eof {
-                    if parser.current_token.kind != TokenKind::Fn {
-                        parser.report_expected(
-                            "a function declaration",
-                            Some("Only functions can be declared at the top level"),
-                        );
-                        parser.recover(None);
-                        continue;
-                    }
-                    match parser.parse_function_declaration() {
+                    let declaration = match parser.current_token.kind {
+                        TokenKind::Fn => parser.parse_function_declaration(),
+                        TokenKind::Struct => parser.parse_struct_declaration(),
+                        TokenKind::Impl => parser.parse_impl_declaration(),
+                        _ => {
+                            parser.report_expected(
+                                "a declaration",
+                                Some(
+                                    "Only functions, structs and impl blocks can be declared at \
+                                     the top level",
+                                ),
+                            );
+                            None
+                        }
+                    };
+                    match declaration {
                         Some(declaration) => parser.scratch.push(declaration),
                         None => parser.recover(None),
                     }
@@ -127,9 +139,9 @@ impl<'source> Parser<'source> {
     }
 
     /// Skips tokens after a failed statement or declaration until the start of the next one,
-    /// which follows a `;` or begins with `let`, `fn` or `return`, or until `terminator`, the
-    /// token that closes the enclosing body, such as the `}` of a function body. The program
-    /// body has no terminator.
+    /// which follows a `;` or begins with `let`, `fn`, `return`, `struct` or `impl`, or until
+    /// `terminator`, the token that closes the enclosing body, such as the `}` of a function
+    /// body. The program body has no terminator.
     ///
     /// Braces are counted, so a block inside the failed statement, such as the body of a
     /// nested function, is skipped whole instead of its `}` being taken for the terminator. The
@@ -157,8 +169,49 @@ impl<'source> Parser<'source> {
             }
             let kind = self.current_token.kind;
             if Some(kind) == terminator
-                || matches!(kind, TokenKind::Let | TokenKind::Fn | TokenKind::Return)
+                || matches!(
+                    kind,
+                    TokenKind::Let
+                        | TokenKind::Fn
+                        | TokenKind::Return
+                        | TokenKind::Struct
+                        | TokenKind::Impl
+                )
             {
+                return;
+            }
+        }
+    }
+
+    /// Consumes the `}` that is the current token and closes a declaration, such as a
+    /// function body, and returns where it ends. A lexical error right after the `}` belongs to
+    /// whatever follows the declaration, so it is reported without losing the declaration,
+    /// which is complete.
+    fn close_declaration(&mut self) -> u32 {
+        debug_assert_eq!(self.current_token.kind, TokenKind::RightBrace);
+        let end = self.current_token.span.end;
+        if self.advance().is_none() {
+            self.skip_token();
+        }
+        end
+    }
+
+    /// Skips tokens after an error inside braces that are open in an expression, such as those
+    /// of a struct literal, through the `}` that closes them. Otherwise [`Parser::recover`]
+    /// would take that `}` for the one closing the enclosing body. A `;` outside any inner
+    /// braces stops the skipping before it, because no expression holds one, so the braces
+    /// were left unclosed, and the `;` ends the statement.
+    fn skip_to_closing_brace(&mut self) {
+        let mut depth: u32 = 1;
+        while self.current_token.kind != TokenKind::Eof {
+            match self.current_token.kind {
+                TokenKind::LeftBrace => depth += 1,
+                TokenKind::RightBrace => depth -= 1,
+                TokenKind::Semicolon if depth == 1 => return,
+                _ => {}
+            }
+            self.skip_token();
+            if depth == 0 {
                 return;
             }
         }
@@ -241,3 +294,6 @@ impl<'source> Parser<'source> {
         );
     }
 }
+
+/// The help for a `&` anywhere but before `self`.
+const AMPERSAND_HELP: &str = "`&` can only be used before `self`, as in `&self` or `&mut self`";

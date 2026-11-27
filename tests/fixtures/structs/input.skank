@@ -1,0 +1,106 @@
+// A struct holds named fields, and its impl block declares its methods.
+struct User {
+    name: String,
+    age: Float64,
+}
+
+impl User {
+    // a static method, called on the struct
+    fn new(name: String, age: Float64) -> Self {
+        return Self { name: name, age: age };
+    }
+
+    // `&self` reads the value the method is called on
+    fn getName(&self) -> String {
+        return self.name;
+    }
+
+    // `&mut self` changes it
+    fn setAge(&mut self, age: Float64) {
+        self.age = age;
+    }
+
+    // `mut self` changes its own copy
+    fn older(mut self) -> User {
+        self.age += 1;
+        return self;
+    }
+
+    // `self` reads it, as `&self` does
+    fn isNamed(self, name: String) -> Bool {
+        return self.name == name;
+    }
+
+    // `mut self` that never changes it
+    fn ageOf(mut self) -> Float64 {
+        return self.age;
+    }
+
+    // a function nested in a method sees `self`
+    fn birthday(&mut self) {
+        fn grow() {
+            self.age += 1;
+        }
+        grow();
+    }
+
+    // `Self` names the struct in types and static calls
+    fn twin(&self) -> Self {
+        let other: Self = Self.new(self.name, self.age);
+        return other;
+    }
+}
+
+// Structs can be declared in any order, and hold other structs.
+struct Team {
+    lead: User,
+    size: Float64,
+}
+
+impl Team {
+    fn rename(&mut self, name: String) {
+        self.lead.name = name;
+        self.lead.setAge(1);
+        self.size %= 3;
+    }
+}
+
+// A struct without fields or methods.
+struct Empty {}
+
+fn makeTeam() -> Team {
+    return Team { lead: User.new("Lead", 50), size: 4, };
+}
+
+fn main() {
+    let user1 = User { name: "Nick", age: 40 };
+    let mut user2 = User.new("Max", 30);
+    user2.setAge(31);
+    user2.birthday();
+    let name = user2.getName();
+    let older = user1.older();
+    let named = older.isNamed("Nick");
+    let age = user1.ageOf() + user1.twin().age;
+
+    // fields and methods of fields, read and changed
+    let mut team = makeTeam();
+    team.lead.age = 51;
+    team.lead.age += 1;
+    team.rename("Boss");
+    let lead = team.lead.getName();
+
+    // member accesses on calls, literals and parenthesized values
+    let size = makeTeam().size;
+    let literal = User { name: "x", age: 1 }.age;
+    let grouped = (user1).name;
+
+    // structs are equal when their fields are
+    let same = user1 == User { name: "Nick", age: 40 };
+    let different = team != makeTeam();
+    let empty = Empty {} == Empty {};
+
+    // a struct can be passed, returned and discarded like any value
+    team;
+    Empty {};
+    user2.getName();
+}

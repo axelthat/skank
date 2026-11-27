@@ -34,7 +34,8 @@ pub mod precedence {
     /// Prefix `-` and `!`, whose operand can only be another prefix expression or a primary
     /// one, followed by any calls.
     pub const UNARY: u8 = 7;
-    /// The `(` of a call, which binds more tightly than any operator.
+    /// The `(` of a call and the `.` of a member access, which bind more tightly than any
+    /// operator.
     pub const CALL: u8 = 8;
 }
 
@@ -76,70 +77,80 @@ pub enum TokenKind {
     False = 11 | mask::IS_KEYWORD,
     Fn = 12 | mask::IS_KEYWORD,
     Return = 13 | mask::IS_KEYWORD,
+    Struct = 14 | mask::IS_KEYWORD,
+    Impl = 15 | mask::IS_KEYWORD,
+    /// `self`, the receiver of a method.
+    SelfValue = 16 | mask::IS_KEYWORD,
+    /// `Self`, the struct an `impl` block is for.
+    SelfType = 17 | mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 14 | mask::IS_KEYWORD,
-    Bool = 15 | mask::IS_KEYWORD,
-    String = 16 | mask::IS_KEYWORD,
+    Float64 = 18 | mask::IS_KEYWORD,
+    Bool = 19 | mask::IS_KEYWORD,
+    String = 20 | mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 17 | precedence(precedence::ADDITIVE),
+    Plus = 21 | precedence(precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 18 | precedence(precedence::ADDITIVE),
+    Minus = 22 | precedence(precedence::ADDITIVE),
     /// `*`.
-    Star = 19 | precedence(precedence::MULTIPLICATIVE),
+    Star = 23 | precedence(precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 20 | precedence(precedence::MULTIPLICATIVE),
+    Slash = 24 | precedence(precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 21 | precedence(precedence::MULTIPLICATIVE),
+    Percent = 25 | precedence(precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 22 | precedence(precedence::COMPARISON),
+    Equal = 26 | precedence(precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 23 | precedence(precedence::COMPARISON),
+    NotEqual = 27 | precedence(precedence::COMPARISON),
     /// `<`.
-    LessThan = 24 | precedence(precedence::COMPARISON),
+    LessThan = 28 | precedence(precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 25 | precedence(precedence::COMPARISON),
+    GreaterThan = 29 | precedence(precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 26 | precedence(precedence::COMPARISON),
+    LessThanEqual = 30 | precedence(precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 27 | precedence(precedence::COMPARISON),
+    GreaterThanEqual = 31 | precedence(precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 28 | precedence(precedence::LOGICAL_AND),
+    LogicalAnd = 32 | precedence(precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 29 | precedence(precedence::LOGICAL_OR),
+    LogicalOr = 33 | precedence(precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 30,
+    LogicalNot = 34,
 
     // assignment operators
     /// `=`.
-    Assign = 31 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    Assign = 35 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `+=`.
-    PlusAssign = 32 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PlusAssign = 36 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `-=`.
-    MinusAssign = 33 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    MinusAssign = 37 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `*=`.
-    StarAssign = 34 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    StarAssign = 38 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `/=`.
-    SlashAssign = 35 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    SlashAssign = 39 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `%=`.
-    PercentAssign = 36 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PercentAssign = 40 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
 
     // punctuation
-    Colon = 37,
-    Semicolon = 38,
-    Comma = 39,
+    Colon = 41,
+    Semicolon = 42,
+    Comma = 43,
     /// `(`, which is also the infix operator of a call.
-    LeftParen = 40 | precedence(precedence::CALL),
-    RightParen = 41,
-    LeftBrace = 42,
-    RightBrace = 43,
+    LeftParen = 44 | precedence(precedence::CALL),
+    RightParen = 45,
+    LeftBrace = 46,
+    RightBrace = 47,
     /// `->`, before the return type of a function.
-    Arrow = 44,
+    Arrow = 48,
+    /// `.`, the infix operator of a member access, before the name of a field or method.
+    Dot = 49 | precedence(precedence::CALL),
+    /// `&`, which can only come before `self` or `mut self`.
+    Ampersand = 50,
 
     /// The end of the source text.
-    Eof = 45,
+    Eof = 51,
 }
 
 impl TokenKind {
@@ -154,7 +165,7 @@ impl TokenKind {
     }
 
     /// The precedence of the token as an infix operator, that is a binary or assignment
-    /// operator or the `(` of a call, or zero when it is not one.
+    /// operator, the `(` of a call or the `.` of a member access, or zero when it is not one.
     pub const fn precedence(self) -> u8 {
         ((self as u32 >> mask::PRECEDENCE_SHIFT) & mask::PRECEDENCE_BITS) as u8
     }
@@ -168,6 +179,10 @@ impl TokenKind {
             TokenKind::False => Some("false"),
             TokenKind::Fn => Some("fn"),
             TokenKind::Return => Some("return"),
+            TokenKind::Struct => Some("struct"),
+            TokenKind::Impl => Some("impl"),
+            TokenKind::SelfValue => Some("self"),
+            TokenKind::SelfType => Some("Self"),
 
             TokenKind::Float64 => Some("Float64"),
             TokenKind::Bool => Some("Bool"),
@@ -202,6 +217,8 @@ impl TokenKind {
             TokenKind::LeftBrace => Some("{"),
             TokenKind::RightBrace => Some("}"),
             TokenKind::Arrow => Some("->"),
+            TokenKind::Dot => Some("."),
+            TokenKind::Ampersand => Some("&"),
 
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral

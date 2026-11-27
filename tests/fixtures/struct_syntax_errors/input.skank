@@ -1,0 +1,33 @@
+// `self` outside a method, or not first
+fn f(self) {}
+fn g(&mut self) {}
+impl User {
+    fn h(a: Float64, &self) {}
+    // `&` and `mut` only come before `self`
+    fn i(&a: Float64) {}
+    fn j(&mut a) {}
+    fn k(mut a: Float64) {}
+    fn l(a: &Float64) {}
+    // an impl block holds only functions
+    let x = 1;
+    fn ok(&self) {}
+}
+impl { }
+struct A { a Float64 }
+struct B { a: Float64 b: Bool }
+struct User { name: String }
+
+fn main() {
+    let a = &b;
+    // a field needs a value, and fields are separated by commas
+    let u = User { name };
+    let v = User { name: 1 age: 2 };
+    let w = User { a: 1;
+    // a member access needs a name
+    let x = a.;
+    let y = a.fn;
+    // structs and impl blocks only at the top level
+    struct D { x: Float64 }
+    impl D {}
+    f() = 2;
+}

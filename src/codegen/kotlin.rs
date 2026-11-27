@@ -1,16 +1,19 @@
 use std::fmt::Write;
 
-use crate::analyzer::{Semantic, Type};
+use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, Node, NodeIndex, ReturnStatement, StringInterpolation, Tree,
-    UnaryExpression, UnaryOperator, VariableDeclaration,
+    FunctionDeclaration, MemberExpression, Node, NodeIndex, ReturnStatement, StringInterpolation,
+    StructExpression, Tree, UnaryExpression, UnaryOperator, VariableDeclaration,
 };
 
 use super::INDENT;
+use crate::keyword::RESERVED_WORD;
 
-/// Generates a Kotlin file of top-level functions. The skank `main` is Kotlin's entrypoint as
-/// it is, so nothing calls it.
+/// Generates a Kotlin file of top-level functions and classes. The skank `main` is Kotlin's
+/// entrypoint as it is, so nothing calls it. A struct is a class, whose generated `skankCopy`
+/// and `skankEquals` methods give it the value semantics of a struct, see
+/// [`super::needs_copy`].
 pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
     let Node::Program(program) = *tree.node(tree.root) else {
         unreachable!("the root is a program");
@@ -20,24 +23,29 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         semantic,
         output: String::with_capacity(tree.source().len()),
         depth: 0,
+        receiver: "this",
     };
-    for (position, &function) in tree.children(program.body).iter().enumerate() {
-        let Node::FunctionDeclaration(declaration) = *tree.node(function) else {
-            unreachable!("the program holds only functions");
-        };
-        if position > 0 {
+    let mut first = true;
+    for &declaration in tree.children(program.body) {
+        if matches!(tree.node(declaration), Node::ImplDeclaration(_)) {
+            // its methods are emitted in the class of its struct
+            continue;
+        }
+        if !first {
             generator.output.push('\n');
         }
-        // Kotlin warns about an expression statement whose value is unused, unless it is a
-        // call or an operation, and has no way to discard a value explicitly but the
-        // experimental `val _`. The warning is suppressed for the whole function, which covers
-        // the functions nested in it.
-        if has_unused_expression(tree, declaration.body) {
-            generator
-                .output
-                .push_str("@Suppress(\"UNUSED_EXPRESSION\")\n");
+        first = false;
+        match *tree.node(declaration) {
+            Node::FunctionDeclaration(function) => {
+                generator.emit_suppressions(function);
+                generator.emit_function_declaration(function);
+            }
+            Node::StructDeclaration(_) => {
+                let id = super::declared_struct(tree, semantic, declaration);
+                generator.emit_class(id);
+            }
+            _ => unreachable!("not a top-level declaration: {declaration:?}"),
         }
-        generator.emit_function_declaration(declaration);
         generator.output.push('\n');
     }
     generator.output
@@ -68,14 +76,169 @@ struct Kotlin<'a, 'source> {
     output: String,
     /// The number of blocks enclosing the current statement.
     depth: u32,
+    /// What `self` is emitted as in the current method: `this`, or the method's copy of it,
+    /// see [`super::copies_self`].
+    receiver: &'static str,
 }
 
 impl Kotlin<'_, '_> {
+    /// Kotlin warns about an expression statement whose value is unused, unless it is a call or
+    /// an operation, and has no way to discard a value explicitly but the experimental `val _`.
+    /// So the warning is suppressed for the whole function, which covers the functions nested
+    /// in it, by an annotation on a line of its own before it.
+    fn emit_suppressions(&mut self, declaration: FunctionDeclaration) {
+        if has_unused_expression(self.tree, declaration.body) {
+            self.output.push_str("@Suppress(\"UNUSED_EXPRESSION\")\n");
+            self.emit_indent();
+        }
+    }
+
+    /// Emits a class whose primary constructor declares a property for every field, followed
+    /// by `skankCopy`, `skankEquals`, every method that takes `self`, and a companion object
+    /// with every static method. Each property is a `@JvmField`, a plain field without the
+    /// getter and setter a Kotlin property gets, whose names would clash on the JVM with a
+    /// method such as `getName` beside a field `name`.
+    fn emit_class(&mut self, id: StructId) {
+        let tree = self.tree;
+        let semantic = self.semantic;
+        let fields = &semantic.struct_info(id).fields;
+
+        self.output.push_str("class ");
+        self.emit_struct_name(id);
+        self.output.push('(');
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.output.push_str("@JvmField var ");
+            self.emit_member_name(field.name);
+            self.output.push_str(": ");
+            self.emit_value_type(field.field_type);
+        }
+        self.output.push_str(") {\n");
+        self.depth += 1;
+
+        // A field that holds a struct is copied and compared by that struct's own methods.
+        self.emit_indent();
+        self.output.push_str("fun skankCopy(): ");
+        self.emit_struct_name(id);
+        self.output.push_str(" {\n");
+        self.depth += 1;
+        self.emit_indent();
+        self.output.push_str("return ");
+        self.emit_struct_name(id);
+        self.output.push('(');
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.output.push_str("this.");
+            self.emit_member_name(field.name);
+            if let Type::Struct(_) = field.field_type {
+                self.output.push_str(".skankCopy()");
+            }
+        }
+        self.output.push_str(")\n");
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push_str("}\n\n");
+
+        self.emit_indent();
+        self.output.push_str("fun skankEquals(other: ");
+        self.emit_struct_name(id);
+        self.output.push_str("): Boolean {\n");
+        self.depth += 1;
+        self.emit_indent();
+        self.output.push_str("return ");
+        if fields.is_empty() {
+            self.output.push_str("true");
+        }
+        for (position, field) in fields.iter().enumerate() {
+            if position > 0 {
+                self.output.push_str(" && ");
+            }
+            self.output.push_str("this.");
+            self.emit_member_name(field.name);
+            if let Type::Struct(_) = field.field_type {
+                self.output.push_str(".skankEquals(other.");
+                self.emit_member_name(field.name);
+                self.output.push(')');
+            } else {
+                self.output.push_str(" == other.");
+                self.emit_member_name(field.name);
+            }
+        }
+        self.output.push('\n');
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push_str("}\n");
+
+        let methods = super::methods(tree, semantic, id);
+        for &method in methods {
+            let declaration = super::function(tree, method);
+            if super::receiver(tree, declaration).is_some() {
+                self.output.push('\n');
+                self.emit_indent();
+                self.emit_method(declaration);
+                self.output.push('\n');
+            }
+        }
+
+        let is_static =
+            |&&method: &&NodeIndex| super::receiver(tree, super::function(tree, method)).is_none();
+        if methods.iter().any(|method| is_static(&method)) {
+            self.output.push('\n');
+            self.emit_indent();
+            self.output.push_str("companion object {\n");
+            self.depth += 1;
+            for (position, &method) in methods.iter().filter(is_static).enumerate() {
+                if position > 0 {
+                    self.output.push('\n');
+                }
+                self.emit_indent();
+                self.emit_method(super::function(tree, method));
+                self.output.push('\n');
+            }
+            self.depth -= 1;
+            self.emit_indent();
+            self.output.push_str("}\n");
+        }
+
+        self.depth -= 1;
+        self.output.push('}');
+    }
+
+    /// Emits a method, without a line break after its closing brace. One that takes `mut self`
+    /// and changes it starts by copying `this`.
+    fn emit_method(&mut self, declaration: FunctionDeclaration) {
+        self.emit_suppressions(declaration);
+        let copies_self = super::copies_self(self.tree, self.semantic, declaration);
+        let saved = self.receiver;
+        self.receiver = if copies_self {
+            super::SELF_COPY
+        } else {
+            "this"
+        };
+        let prologue = copies_self.then_some("val skankSelf = this.skankCopy()");
+        self.emit_function_with(declaration, prologue, Self::emit_member_name);
+        self.receiver = saved;
+    }
     /// Emits a function, without a line break after its closing brace.
     fn emit_function_declaration(&mut self, declaration: FunctionDeclaration) {
+        self.emit_function_with(declaration, None, Self::emit_name);
+    }
+
+    /// Emits a function whose name is emitted by `emit_name`, and whose body starts with the
+    /// `prologue` line, if any, see [`Kotlin::emit_block`].
+    fn emit_function_with(
+        &mut self,
+        declaration: FunctionDeclaration,
+        prologue: Option<&str>,
+        emit_name: fn(&mut Self, NodeIndex),
+    ) {
         let tree = self.tree;
         self.output.push_str("fun ");
-        self.emit_name(declaration.name);
+        emit_name(self, declaration.name);
         self.output.push('(');
         for (position, &parameter) in super::parameters(tree, declaration.params)
             .iter()
@@ -97,19 +260,24 @@ impl Kotlin<'_, '_> {
             self.emit_type(declaration.return_type);
         }
         self.output.push(' ');
-        self.emit_block(declaration.body);
+        self.emit_block(declaration.body, prologue);
     }
 
     /// Emits the braces of a function body around the statements that can run, see
-    /// [`super::reachable_statements`].
-    fn emit_block(&mut self, body: NodeIndex) {
+    /// [`super::reachable_statements`], after the `prologue` line, if any.
+    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
         let statements = super::reachable_statements(self.tree, body);
-        if statements.is_empty() {
+        if statements.is_empty() && prologue.is_none() {
             self.output.push_str("{}");
             return;
         }
         self.output.push_str("{\n");
         self.depth += 1;
+        if let Some(prologue) = prologue {
+            self.emit_indent();
+            self.output.push_str(prologue);
+            self.output.push('\n');
+        }
         for &statement in statements {
             self.emit_statement(statement);
         }
@@ -133,6 +301,17 @@ impl Kotlin<'_, '_> {
             Node::ExpressionStatement(statement) => self.emit_expression(statement.expression),
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::Program(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::TypeReference
+            | Node::SelfType
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
             | Node::FunctionBody(_)
@@ -165,19 +344,19 @@ impl Kotlin<'_, '_> {
             self.emit_type(declaration.type_annotation);
         }
         self.output.push_str(" = ");
-        self.emit_expression(declaration.init);
+        self.emit_value(declaration.init);
     }
 
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
         self.output.push_str("return");
         if !statement.argument.is_null() {
             self.output.push(' ');
-            self.emit_expression(statement.argument);
+            self.emit_value(statement.argument);
         }
     }
 
     fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
-        self.emit_name(expression.target);
+        self.emit_expression(expression.target);
         self.output.push_str(match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
@@ -186,20 +365,94 @@ impl Kotlin<'_, '_> {
             AssignmentOperator::DivideAssign => " /= ",
             AssignmentOperator::RemainderAssign => " %= ",
         });
-        self.emit_expression(expression.value);
+        self.emit_value(expression.value);
     }
 
+    /// Emits a call. The callee is a name, or a member access that names a method.
     fn emit_call_expression(&mut self, expression: CallExpression) {
         let tree = self.tree;
-        self.emit_name(expression.callee);
+        self.emit_expression(expression.callee);
         self.output.push('(');
         for (position, &argument) in tree.children(expression.arguments).iter().enumerate() {
             if position > 0 {
                 self.output.push_str(", ");
             }
-            self.emit_expression(argument);
+            self.emit_value(argument);
         }
         self.output.push(')');
+    }
+
+    /// Emits a member access, on a value, or on a class for a static method of its companion
+    /// object.
+    fn emit_member_expression(&mut self, expression: MemberExpression) {
+        self.emit_expression(expression.object);
+        self.output.push('.');
+        self.emit_member_name(expression.property);
+    }
+
+    /// Emits a struct literal as a call to the primary constructor, whose parameters are in
+    /// declaration order, the order the analyzer requires of the fields.
+    fn emit_struct_expression(&mut self, expression: StructExpression) {
+        let tree = self.tree;
+        self.emit_struct_name(super::type_struct(self.semantic, expression.name));
+        self.output.push('(');
+        for (position, &field) in tree.children(expression.fields).iter().enumerate() {
+            let Node::FieldInitializer(field) = *tree.node(field) else {
+                unreachable!("a struct literal holds field initializers");
+            };
+            if position > 0 {
+                self.output.push_str(", ");
+            }
+            self.emit_value(field.value);
+        }
+        self.output.push(')');
+    }
+
+    /// Emits the expression at `node`, which is used as a value, followed by a call to
+    /// `skankCopy` when it is a struct that something else holds, see [`super::needs_copy`].
+    fn emit_value(&mut self, node: NodeIndex) {
+        self.emit_expression(node);
+        if super::needs_copy(self.tree, self.semantic, node) {
+            self.output.push_str(".skankCopy()");
+        }
+    }
+
+    /// Emits the Kotlin spelling of `value_type`.
+    fn emit_value_type(&mut self, value_type: Type) {
+        match value_type {
+            Type::Float64 => self.output.push_str("Double"),
+            Type::Bool => self.output.push_str("Boolean"),
+            Type::String => self.output.push_str("String"),
+            Type::Struct(id) => self.emit_struct_name(id),
+            Type::Unresolved | Type::Error => {
+                unreachable!("codegen runs on error-free trees only")
+            }
+            Type::Void => unreachable!("no value has the type Void"),
+        }
+    }
+
+    /// Emits the name of the class of a struct. A name that Kotlin reserves, or that would
+    /// hide a class the generated code uses, is prefixed with the word no skank name may
+    /// contain, which keeps it from colliding.
+    fn emit_struct_name(&mut self, id: StructId) {
+        let name = super::struct_name(self.tree, self.semantic, id);
+        if is_reserved(name) || is_reserved_class_name(name) {
+            self.output.push_str(RESERVED_WORD);
+        }
+        self.output.push_str(name);
+    }
+
+    /// Emits the name of a field or method, in backticks when Kotlin reserves it. A name that
+    /// would clash with a member every class inherits, or with the companion object, is
+    /// prefixed instead, as [`Kotlin::emit_struct_name`] does.
+    fn emit_member_name(&mut self, node: NodeIndex) {
+        let name = self.tree.text(node);
+        if is_reserved_member_name(name) {
+            self.output.push_str(RESERVED_WORD);
+            self.output.push_str(name);
+        } else {
+            self.emit_name(node);
+        }
     }
 
     /// Emits the name at `node`, in backticks when Kotlin reserves it.
@@ -216,6 +469,9 @@ impl Kotlin<'_, '_> {
 
     fn emit_type(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::TypeReference | Node::SelfType => {
+                self.emit_struct_name(super::type_struct(self.semantic, node));
+            }
             Node::Float64Type => self.output.push_str("Double"),
             Node::BoolType => self.output.push_str("Boolean"),
             Node::StringType => self.output.push_str("String"),
@@ -239,12 +495,30 @@ impl Kotlin<'_, '_> {
             | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a type: {node:?}"),
+            | Node::ParenthesizedExpression(_)
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::SelfExpression
+            | Node::MemberExpression(_)
+            | Node::StructExpression(_)
+            | Node::FieldInitializer(_) => unreachable!("not a type: {node:?}"),
         }
     }
 
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
+            Node::SelfExpression => self.output.push_str(self.receiver),
+            // the class of a static method call, see super::type_object
+            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
+            Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
+                Some(id) => self.emit_struct_name(id),
+                None => self.emit_name(node),
+            },
+            Node::MemberExpression(expression) => self.emit_member_expression(expression),
+            Node::StructExpression(expression) => self.emit_struct_expression(expression),
             // Kotlin types `1` as an Int and never converts it to a Double, so an integer
             // literal gets a fractional part.
             Node::IntegerLiteral => {
@@ -252,7 +526,6 @@ impl Kotlin<'_, '_> {
                 self.output.push_str(".0");
             }
             Node::FloatLiteral => self.output.push_str(self.tree.text(node)),
-            Node::IdentifierReference => self.emit_name(node),
             // spelled the same in every target
             Node::BooleanLiteral => self.output.push_str(self.tree.text(node)),
             Node::StringLiteral => self.emit_string_literal(node),
@@ -279,7 +552,14 @@ impl Kotlin<'_, '_> {
             | Node::Float64Type
             | Node::BoolType
             | Node::StringType
-            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+            | Node::StringSegment
+            | Node::StructDeclaration(_)
+            | Node::FieldDeclaration(_)
+            | Node::ImplDeclaration(_)
+            | Node::SelfParameter(_)
+            | Node::IdentifierName
+            | Node::TypeReference
+            | Node::FieldInitializer(_) => unreachable!("not an expression: {node:?}"),
         }
     }
 
@@ -361,7 +641,23 @@ impl Kotlin<'_, '_> {
         self.output.push_str(&text[run_start..]);
     }
 
+    /// Emits a binary operation. Two structs are equal when their fields are, which their
+    /// class's `skankEquals` tells.
     fn emit_binary_expression(&mut self, expression: BinaryExpression) {
+        let is_equality = matches!(
+            expression.operator,
+            BinaryOperator::Equal | BinaryOperator::NotEqual
+        );
+        if is_equality && let Type::Struct(_) = self.semantic.node_type(expression.left) {
+            if expression.operator == BinaryOperator::NotEqual {
+                self.output.push('!');
+            }
+            self.emit_operand(expression.left);
+            self.output.push_str(".skankEquals(");
+            self.emit_expression(expression.right);
+            self.output.push(')');
+            return;
+        }
         self.emit_operand(expression.left);
         self.output.push_str(match expression.operator {
             BinaryOperator::Add => " + ",
@@ -442,5 +738,24 @@ fn is_reserved(name: &str) -> bool {
             | "var"
             | "when"
             | "while"
+    )
+}
+
+/// Whether a class named `name` would hide a class the generated code uses, or clash with a
+/// name Kotlin generates. Checked with `kotlinc` by declaring a class of each name.
+fn is_reserved_class_name(name: &str) -> bool {
+    matches!(
+        name,
+        "Boolean" | "Companion" | "Double" | "JvmField" | "MainKt" | "Suppress"
+    )
+}
+
+/// Whether a member named `name` would clash with a member every class inherits from `Any`
+/// or the JVM's `Object`, or, for a field, with the companion object. Checked with `kotlinc`
+/// by declaring a member of each name.
+fn is_reserved_member_name(name: &str) -> bool {
+    matches!(
+        name,
+        "Companion" | "hashCode" | "notify" | "notifyAll" | "toString" | "wait"
     )
 }
