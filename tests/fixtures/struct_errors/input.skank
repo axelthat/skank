@@ -2,13 +2,13 @@
 struct User { name: String, age: Float64, name: Bool }
 struct User { x: Float64 }
 struct A { b: B }
-struct B { a: A, me: Self, ok: Float64 }
+struct B { a: A, me: B, ok: Float64 }
 struct C { unknown: Nope, f: helper }
 struct main { a: Float64 }
 
 impl User {
     fn age(&self) -> Float64 { return 1; }
-    fn new() -> Self { return self; }
+    fn new() -> User { return self; }
     fn reads(&self) { self.name = "a"; self.setAge(1); }
     fn setAge(&mut self, age: Float64) { self.age = age; }
     fn byValue(self) { self.age = 1; }
@@ -25,10 +25,8 @@ fn takes(p: User) {
 }
 
 fn uses() {
-    // `Self` and `self` outside an impl block
-    let a = Self.new();
+    // `self` outside a method
     let b = self;
-    Self {};
 
     // struct literals
     let u = User { age: 1, name: "a" };

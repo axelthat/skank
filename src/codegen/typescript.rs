@@ -249,7 +249,7 @@ impl TypeScript<'_, '_> {
             "this"
         };
         self.in_method = true;
-        let prologue = copies_self.then_some("const skankSelf = this.skankCopy();");
+        let prologue = copies_self.then_some("const skankReceiver = this.skankCopy();");
         self.emit_block(declaration.body, prologue);
         (self.receiver, self.in_method) = saved;
     }
@@ -305,7 +305,6 @@ impl TypeScript<'_, '_> {
             | Node::IdentifierName
             | Node::SelfExpression
             | Node::TypeReference
-            | Node::SelfType
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
             | Node::FieldInitializer(_)
@@ -458,7 +457,7 @@ impl TypeScript<'_, '_> {
 
     /// Emits the type annotation at `node`.
     fn emit_type(&mut self, node: NodeIndex) {
-        if matches!(self.tree.node(node), Node::TypeReference | Node::SelfType) {
+        if matches!(self.tree.node(node), Node::TypeReference) {
             self.emit_struct_name(super::type_struct(self.semantic, node));
             return;
         }
@@ -494,7 +493,6 @@ impl TypeScript<'_, '_> {
             | Node::IdentifierName
             | Node::SelfExpression
             | Node::TypeReference
-            | Node::SelfType
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
             | Node::FieldInitializer(_) => unreachable!("not a type: {node:?}"),
@@ -514,8 +512,6 @@ impl TypeScript<'_, '_> {
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             Node::SelfExpression => self.output.push_str(self.receiver),
-            // the class of a static method call, see super::type_object
-            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
             Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
                 Some(id) => self.emit_struct_name(id),
                 None => self.emit_name(node),

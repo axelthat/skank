@@ -11,8 +11,6 @@ impl Binder<'_, '_> {
                     self.mark_read(symbol);
                 }
             }
-            // the object of a static method call, such as `Self` in `Self.new()`
-            Node::SelfType => self.bind_self_type(node),
             // The property is a member name, which the checker resolves once it knows the type
             // of the object.
             Node::MemberExpression(expression) => self.bind_expression(expression.object),

@@ -57,6 +57,7 @@ fn main() {
     let mut public = 55;
     let repeat = 56;
     let mut rethrows = 57;
+    let mut Self = 59;
     let mut static = 61;
     let mut subscript = 63;
     let super = 64;

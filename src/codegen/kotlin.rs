@@ -219,7 +219,7 @@ impl Kotlin<'_, '_> {
         } else {
             "this"
         };
-        let prologue = copies_self.then_some("val skankSelf = this.skankCopy()");
+        let prologue = copies_self.then_some("val skankReceiver = this.skankCopy()");
         self.emit_function_with(declaration, prologue, Self::emit_member_name);
         self.receiver = saved;
     }
@@ -308,7 +308,6 @@ impl Kotlin<'_, '_> {
             | Node::IdentifierName
             | Node::SelfExpression
             | Node::TypeReference
-            | Node::SelfType
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
             | Node::FieldInitializer(_)
@@ -469,7 +468,7 @@ impl Kotlin<'_, '_> {
 
     fn emit_type(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
-            Node::TypeReference | Node::SelfType => {
+            Node::TypeReference => {
                 self.emit_struct_name(super::type_struct(self.semantic, node));
             }
             Node::Float64Type => self.output.push_str("Double"),
@@ -511,8 +510,6 @@ impl Kotlin<'_, '_> {
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             Node::SelfExpression => self.output.push_str(self.receiver),
-            // the class of a static method call, see super::type_object
-            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
             Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
                 Some(id) => self.emit_struct_name(id),
                 None => self.emit_name(node),

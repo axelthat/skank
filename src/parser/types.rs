@@ -3,7 +3,7 @@ use crate::ast::{Node, NodeIndex};
 use crate::token::TokenKind;
 
 impl Parser<'_> {
-    /// Parses a type: a primitive type, the name of a struct, or `Self`.
+    /// Parses a type: a primitive type, or the name of a struct.
     pub(super) fn parse_type(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
@@ -11,7 +11,6 @@ impl Parser<'_> {
             TokenKind::Bool => Node::BoolType,
             TokenKind::String => Node::StringType,
             TokenKind::Identifier => Node::TypeReference,
-            TokenKind::SelfType => Node::SelfType,
             TokenKind::Ampersand => {
                 self.report(
                     token.span,

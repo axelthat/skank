@@ -357,20 +357,17 @@ impl Checker<'_, '_> {
     }
 
     /// The struct type that the object of a member access names when it is a struct rather
-    /// than a value, as `User` and `Self` are in `User.new()` and `Self.new()`, or `None` when
-    /// it is a value. A struct is written as a name, so a parenthesized one is a value.
+    /// than a value, as `User` is in `User.new()`, or `None` when it is a value. A struct is
+    /// written as a name, so a parenthesized one is a value.
     fn type_object(&self, object: NodeIndex) -> Option<Type> {
-        match *self.tree.node(object) {
-            Node::SelfType => Some(self.resolve_type(object)),
-            Node::IdentifierReference => {
-                let symbol = self.semantic.node_symbol(object);
-                if symbol.is_null() || self.semantic.symbol(symbol).kind != SymbolKind::Struct {
-                    return None;
-                }
-                Some(self.semantic.symbol_type(symbol))
-            }
-            _ => None,
+        if *self.tree.node(object) != Node::IdentifierReference {
+            return None;
         }
+        let symbol = self.semantic.node_symbol(object);
+        if symbol.is_null() || self.semantic.symbol(symbol).kind != SymbolKind::Struct {
+            return None;
+        }
+        Some(self.semantic.symbol_type(symbol))
     }
 
     /// Reports when the place whose fields are read from `object` cannot be changed, which is
@@ -419,8 +416,6 @@ impl Checker<'_, '_> {
                 );
                 None
             }
-            // `Self` cannot be used as a value, which reading the field has reported already.
-            Node::SelfType => None,
             _ => {
                 self.report(
                     span,

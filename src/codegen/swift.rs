@@ -148,7 +148,7 @@ impl Swift<'_, '_> {
         } else {
             "self"
         };
-        let prologue = copies_self.then_some("var skankSelf = self");
+        let prologue = copies_self.then_some("var skankReceiver = self");
         self.emit_function_with(declaration, prologue);
         self.receiver = saved;
     }
@@ -246,7 +246,6 @@ impl Swift<'_, '_> {
             | Node::IdentifierName
             | Node::SelfExpression
             | Node::TypeReference
-            | Node::SelfType
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
             | Node::FieldInitializer(_)
@@ -417,7 +416,7 @@ impl Swift<'_, '_> {
 
     fn emit_type(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
-            Node::TypeReference | Node::SelfType => {
+            Node::TypeReference => {
                 self.emit_struct_name(super::type_struct(self.semantic, node));
             }
             Node::Float64Type => self.output.push_str("Double"),
@@ -459,8 +458,6 @@ impl Swift<'_, '_> {
     fn emit_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             Node::SelfExpression => self.output.push_str(self.receiver),
-            // the struct of a static method call, see super::type_object
-            Node::SelfType => self.emit_struct_name(super::type_struct(self.semantic, node)),
             Node::IdentifierReference => match super::type_object(self.tree, self.semantic, node) {
                 Some(id) => self.emit_struct_name(id),
                 None => self.emit_name(node),
@@ -622,6 +619,7 @@ fn is_reserved(name: &str) -> bool {
     matches!(
         name,
         "_" | "Any"
+            | "Self"
             | "as"
             | "associatedtype"
             | "await"

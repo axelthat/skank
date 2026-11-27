@@ -89,8 +89,8 @@ fn parameters<'a>(tree: &'a Tree<'_>, params: NodeIndex) -> &'a [NodeIndex] {
     tree.children(params.items)
 }
 
-/// The struct that the type annotation at `node`, a `TypeReference` or `SelfType`, names. It is
-/// also how the name of a struct literal resolves.
+/// The struct that the type annotation at `node`, a `TypeReference`, names. It is also how the
+/// name of a struct literal resolves.
 fn type_struct(semantic: &Semantic, node: NodeIndex) -> StructId {
     let symbol = semantic.node_symbol(node);
     match semantic.symbol_type(symbol) {
@@ -169,21 +169,18 @@ fn copies_self(tree: &Tree<'_>, semantic: &Semantic, declaration: FunctionDeclar
 }
 
 /// The struct that the object of a member access names when it is a struct rather than a
-/// value, as `User` and `Self` are in `User.new()` and `Self.new()`.
+/// value, as `User` is in `User.new()`.
 fn type_object(tree: &Tree<'_>, semantic: &Semantic, object: NodeIndex) -> Option<StructId> {
-    match *tree.node(object) {
-        Node::SelfType => Some(type_struct(semantic, object)),
-        Node::IdentifierReference => {
-            let symbol = semantic.node_symbol(object);
-            if semantic.symbol(symbol).kind != SymbolKind::Struct {
-                return None;
-            }
-            match semantic.symbol_type(symbol) {
-                Type::Struct(id) => Some(id),
-                other => unreachable!("a struct symbol has a struct type: {other:?}"),
-            }
-        }
-        _ => None,
+    if *tree.node(object) != Node::IdentifierReference {
+        return None;
+    }
+    let symbol = semantic.node_symbol(object);
+    if semantic.symbol(symbol).kind != SymbolKind::Struct {
+        return None;
+    }
+    match semantic.symbol_type(symbol) {
+        Type::Struct(id) => Some(id),
+        other => unreachable!("a struct symbol has a struct type: {other:?}"),
     }
 }
 
@@ -203,8 +200,9 @@ fn needs_copy(tree: &Tree<'_>, semantic: &Semantic, node: NodeIndex) -> bool {
 }
 
 /// The name a method gives its copy of `self`, see [`copies_self`]. No skank name can contain
-/// `skank`, so it never collides.
-const SELF_COPY: &str = "skankSelf";
+/// `skank`, and no target reserves `Receiver`, so no name escaped with the `skank` prefix is
+/// spelled the same.
+const SELF_COPY: &str = "skankReceiver";
 
 /// The width of one level of indentation, which is the same in every target.
 const INDENT: &str = "    ";

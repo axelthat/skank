@@ -22,7 +22,6 @@ impl Checker<'_, '_> {
             | Node::IdentifierName
             | Node::SelfExpression
             | Node::TypeReference
-            | Node::SelfType
             | Node::MemberExpression(_)
             | Node::StructExpression(_)
             | Node::FieldInitializer(_)

@@ -81,76 +81,74 @@ pub enum TokenKind {
     Impl = 15 | mask::IS_KEYWORD,
     /// `self`, the receiver of a method.
     SelfValue = 16 | mask::IS_KEYWORD,
-    /// `Self`, the struct an `impl` block is for.
-    SelfType = 17 | mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 18 | mask::IS_KEYWORD,
-    Bool = 19 | mask::IS_KEYWORD,
-    String = 20 | mask::IS_KEYWORD,
+    Float64 = 17 | mask::IS_KEYWORD,
+    Bool = 18 | mask::IS_KEYWORD,
+    String = 19 | mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 21 | precedence(precedence::ADDITIVE),
+    Plus = 20 | precedence(precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 22 | precedence(precedence::ADDITIVE),
+    Minus = 21 | precedence(precedence::ADDITIVE),
     /// `*`.
-    Star = 23 | precedence(precedence::MULTIPLICATIVE),
+    Star = 22 | precedence(precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 24 | precedence(precedence::MULTIPLICATIVE),
+    Slash = 23 | precedence(precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 25 | precedence(precedence::MULTIPLICATIVE),
+    Percent = 24 | precedence(precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 26 | precedence(precedence::COMPARISON),
+    Equal = 25 | precedence(precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 27 | precedence(precedence::COMPARISON),
+    NotEqual = 26 | precedence(precedence::COMPARISON),
     /// `<`.
-    LessThan = 28 | precedence(precedence::COMPARISON),
+    LessThan = 27 | precedence(precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 29 | precedence(precedence::COMPARISON),
+    GreaterThan = 28 | precedence(precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 30 | precedence(precedence::COMPARISON),
+    LessThanEqual = 29 | precedence(precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 31 | precedence(precedence::COMPARISON),
+    GreaterThanEqual = 30 | precedence(precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 32 | precedence(precedence::LOGICAL_AND),
+    LogicalAnd = 31 | precedence(precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 33 | precedence(precedence::LOGICAL_OR),
+    LogicalOr = 32 | precedence(precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 34,
+    LogicalNot = 33,
 
     // assignment operators
     /// `=`.
-    Assign = 35 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    Assign = 34 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `+=`.
-    PlusAssign = 36 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PlusAssign = 35 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `-=`.
-    MinusAssign = 37 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    MinusAssign = 36 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `*=`.
-    StarAssign = 38 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    StarAssign = 37 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `/=`.
-    SlashAssign = 39 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    SlashAssign = 38 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `%=`.
-    PercentAssign = 40 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PercentAssign = 39 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
 
     // punctuation
-    Colon = 41,
-    Semicolon = 42,
-    Comma = 43,
+    Colon = 40,
+    Semicolon = 41,
+    Comma = 42,
     /// `(`, which is also the infix operator of a call.
-    LeftParen = 44 | precedence(precedence::CALL),
-    RightParen = 45,
-    LeftBrace = 46,
-    RightBrace = 47,
+    LeftParen = 43 | precedence(precedence::CALL),
+    RightParen = 44,
+    LeftBrace = 45,
+    RightBrace = 46,
     /// `->`, before the return type of a function.
-    Arrow = 48,
+    Arrow = 47,
     /// `.`, the infix operator of a member access, before the name of a field or method.
-    Dot = 49 | precedence(precedence::CALL),
+    Dot = 48 | precedence(precedence::CALL),
     /// `&`, which can only come before `self` or `mut self`.
-    Ampersand = 50,
+    Ampersand = 49,
 
     /// The end of the source text.
-    Eof = 51,
+    Eof = 50,
 }
 
 impl TokenKind {
@@ -182,7 +180,6 @@ impl TokenKind {
             TokenKind::Struct => Some("struct"),
             TokenKind::Impl => Some("impl"),
             TokenKind::SelfValue => Some("self"),
-            TokenKind::SelfType => Some("Self"),
 
             TokenKind::Float64 => Some("Float64"),
             TokenKind::Bool => Some("Bool"),

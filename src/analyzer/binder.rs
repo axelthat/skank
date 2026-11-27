@@ -26,20 +26,9 @@ pub(super) struct Binder<'a, 'source> {
     /// or anywhere in a function declared there. Reads and assignments are only recorded in
     /// code that can run, because codegen drops the rest, see [`Semantic::symbol_usage`].
     reachable: bool,
-    /// The struct that `Self` names at the current node.
-    self_struct: SelfStruct,
-}
-
-/// The struct that `Self` names, which is the struct of the enclosing `impl` block or struct
-/// declaration.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SelfStruct {
-    /// Outside every `impl` block and struct declaration, where `Self` names nothing.
-    None,
-    /// The struct with this symbol.
-    Struct(SymbolId),
-    /// Inside an `impl` block whose struct is unknown, which has been reported already.
-    Unknown,
+    /// Whether the current node is in an `impl` block, where a `self` that resolves to nothing
+    /// is in a static method, or in a function nested in one.
+    in_impl: bool,
 }
 
 impl<'a, 'source> Binder<'a, 'source> {
@@ -52,7 +41,7 @@ impl<'a, 'source> Binder<'a, 'source> {
             tree,
             scopes: vec![HashMap::new()],
             reachable: true,
-            self_struct: SelfStruct::None,
+            in_impl: false,
         };
 
         // Every top-level function and struct is declared before anything else is bound, so

@@ -5,7 +5,7 @@ struct Point { x: Float64, y: Float64 }
 struct Line { from: Point, to: Point, name: String }
 
 impl Point {
-    fn origin() -> Self { return Self { x: 0, y: 0 }; }
+    fn origin() -> Point { return Point { x: 0, y: 0 }; }
     fn moved(mut self, by: Float64) -> Point { self.x += by; return self; }
     fn shift(&mut self, by: Float64) { self.x += by; self.y += by; }
     fn me(&self) -> Point { return self; }

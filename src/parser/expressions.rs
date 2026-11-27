@@ -88,8 +88,7 @@ impl Parser<'_> {
         self.parse_primary()
     }
 
-    /// Parses a literal, a name, `self`, `Self`, a struct literal, or a parenthesized
-    /// expression.
+    /// Parses a literal, a name, `self`, a struct literal, or a parenthesized expression.
     fn parse_primary(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
@@ -97,9 +96,7 @@ impl Parser<'_> {
             TokenKind::FloatLiteral => Node::FloatLiteral,
             TokenKind::True | TokenKind::False => Node::BooleanLiteral,
             TokenKind::StringLiteral => Node::StringLiteral,
-            TokenKind::Identifier | TokenKind::SelfType => {
-                return self.parse_name_or_struct_expression();
-            }
+            TokenKind::Identifier => return self.parse_name_or_struct_expression(),
             TokenKind::SelfValue => Node::SelfExpression,
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             TokenKind::StringHead => return self.parse_string_interpolation(),
@@ -121,33 +118,20 @@ impl Parser<'_> {
         Some(self.tree.add_node(node, token.span))
     }
 
-    /// Parses a name or `Self`, which starts a struct literal when `{` follows it, as in
-    /// `User { name: "Nick" }`. Otherwise a name is an `IdentifierReference`, and `Self` is
-    /// kept as a `SelfType`, which the analyzer accepts only before a static method call.
+    /// Parses a name, which starts a struct literal when `{` follows it, as in
+    /// `User { name: "Nick" }`, and is an `IdentifierReference` otherwise.
     ///
     /// No statement yet starts with an expression followed by a block, such as Rust's
     /// `if a { ... }`, so a `{` after a name always starts a struct literal. When one is added,
     /// its condition must forbid struct literals, as Rust does.
     fn parse_name_or_struct_expression(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
-        let is_self_type = token.kind == TokenKind::SelfType;
         self.advance()?;
 
         if self.current_token.kind != TokenKind::LeftBrace {
-            let node = if is_self_type {
-                Node::SelfType
-            } else {
-                Node::IdentifierReference
-            };
-            return Some(self.tree.add_node(node, token.span));
+            return Some(self.tree.add_node(Node::IdentifierReference, token.span));
         }
-
-        let node = if is_self_type {
-            Node::SelfType
-        } else {
-            Node::TypeReference
-        };
-        let name = self.tree.add_node(node, token.span);
+        let name = self.tree.add_node(Node::TypeReference, token.span);
         self.parse_struct_expression(name)
     }
 

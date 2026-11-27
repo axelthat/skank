@@ -10,6 +10,7 @@ struct Boolean {}
 struct Any {}
 struct undefined {}
 struct class {}
+struct Self { x: Float64 }
 
 impl Double {
     fn toString(&self) -> String { return self.init; }
@@ -28,6 +29,16 @@ impl number {
     fn getName(&self) -> String { return self.name; }
     fn setName(&mut self, name: String) { self.name = name; }
     fn length() -> Float64 { return 3; }
+}
+
+// A method that changes its copy of `self`, and calls a static method, in a struct whose name
+// is escaped.
+impl Self {
+    fn make() -> Self { return Self { x: 1 }; }
+    fn bumped(mut self) -> Self {
+        self.x += Self.make().x;
+        return self;
+    }
 }
 
 impl Any {
@@ -56,4 +67,5 @@ fn main() {
         && JvmField {} == JvmField {} && Boolean {} == Boolean {} && undefined {} == undefined {}
         && class {} == class {};
     Any {}.unused();
+    let bumped = Self.make().bumped().x == 2;
 }

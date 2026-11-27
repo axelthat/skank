@@ -7,9 +7,9 @@ impl Checker<'_, '_> {
     /// literal and the target of an `impl` block are resolved.
     pub(super) fn resolve_type(&self, node: NodeIndex) -> Type {
         match *self.tree.node(node) {
-            // The binder has reported a name that is not a struct, or `Self` outside an impl
-            // block, which are left without a struct symbol.
-            Node::TypeReference | Node::SelfType => {
+            // The binder has reported a name that is not a struct, which is left without a
+            // struct symbol.
+            Node::TypeReference => {
                 let symbol = self.semantic.node_symbol(node);
                 if symbol.is_null() || self.semantic.symbol(symbol).kind != SymbolKind::Struct {
                     return Type::Error;

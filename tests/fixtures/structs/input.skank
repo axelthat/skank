@@ -6,8 +6,8 @@ struct User {
 
 impl User {
     // a static method, called on the struct
-    fn new(name: String, age: Float64) -> Self {
-        return Self { name: name, age: age };
+    fn new(name: String, age: Float64) -> User {
+        return User { name: name, age: age };
     }
 
     // `&self` reads the value the method is called on
@@ -44,9 +44,9 @@ impl User {
         grow();
     }
 
-    // `Self` names the struct in types and static calls
-    fn twin(&self) -> Self {
-        let other: Self = Self.new(self.name, self.age);
+    // a method names its own struct in types, literals and static calls
+    fn twin(&self) -> User {
+        let other: User = User.new(self.name, self.age);
         return other;
     }
 }

@@ -141,12 +141,9 @@ pub enum Node {
     Float64Type,
     BoolType,
     StringType,
-    /// The name of a struct used as a type, such as `User` in `let a: User = b;`.
+    /// The name of a struct used as a type, such as `User` in `let a: User = b;`, or as the
+    /// name of a [`StructExpression`].
     TypeReference,
-    /// `Self`, the struct of the `impl` block it is in. It is used as a type, as the name of a
-    /// [`StructExpression`], and as the object of a [`MemberExpression`] that calls a static
-    /// method.
-    SelfType,
     IntegerLiteral,
     FloatLiteral,
     /// `true` or `false`.
@@ -624,8 +621,8 @@ pub struct CallExpression {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MemberExpression {
-    /// Any expression. The analyzer also accepts an `IdentifierReference` naming a struct, or
-    /// `SelfType`, when the property is a static method.
+    /// Any expression. The analyzer also accepts an `IdentifierReference` naming a struct, when
+    /// the property is a static method.
     pub object: NodeIndex,
     /// An `IdentifierName`.
     pub property: NodeIndex,
@@ -642,7 +639,7 @@ pub struct MemberExpression {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StructExpression {
-    /// A `TypeReference` or `SelfType`.
+    /// A `TypeReference`.
     pub name: NodeIndex,
     /// `FieldInitializer`s, in source order.
     pub fields: IndexRange,

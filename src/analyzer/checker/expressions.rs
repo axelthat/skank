@@ -11,7 +11,6 @@ impl Checker<'_, '_> {
     pub(super) fn check_expression(&mut self, node: NodeIndex) -> Type {
         let expression_type = match *self.tree.node(node) {
             Node::SelfExpression => self.check_self_expression(node),
-            Node::SelfType => self.check_self_type_value(node),
             Node::MemberExpression(expression) => self.check_member_value(node, expression),
             Node::StructExpression(expression) => self.check_struct_expression(expression),
             // every number is a Float64, with or without a fractional part
@@ -83,20 +82,6 @@ impl Checker<'_, '_> {
             return Type::Error;
         }
         self.semantic.symbol_type(symbol)
-    }
-
-    /// Reports `Self` used as a value, which it can only be as the struct of a static method
-    /// call, see [`Checker::check_method_call`].
-    fn check_self_type_value(&mut self, node: NodeIndex) -> Type {
-        // `Self` outside an impl block has been reported by the binder already.
-        if !self.semantic.node_symbol(node).is_null() {
-            self.report(
-                self.tree.span(node),
-                "`Self` is a struct and cannot be used as a value".to_owned(),
-                Some("Create a value with a struct literal, such as `Self { ... }`"),
-            );
-        }
-        Type::Error
     }
 
     /// The type of the symbol the reference at `node` refers to. The binder has reported an

@@ -1,4 +1,4 @@
-use super::{Binder, SelfStruct};
+use super::Binder;
 use crate::analyzer::semantic::{Field, Member, StructId, Symbol, SymbolId, SymbolKind, Type};
 use crate::ast::{ImplDeclaration, Node, NodeIndex, StructDeclaration};
 
@@ -20,16 +20,10 @@ impl Binder<'_, '_> {
         }
     }
 
-    /// Declares every field of the struct and binds its type. `Self` names the struct itself,
-    /// as in Rust, although a field of that type is reported by the checker as a cycle.
+    /// Declares every field of the struct and binds its type.
     pub(super) fn bind_fields(&mut self, declaration: StructDeclaration) {
         let symbol = self.semantic.node_symbol(declaration.name);
         let id = self.struct_id(symbol);
-        let self_struct = match symbol.is_null() {
-            true => SelfStruct::Unknown,
-            false => SelfStruct::Struct(symbol),
-        };
-        let saved = std::mem::replace(&mut self.self_struct, self_struct);
 
         // Children are read by position because reporting mutates the tree.
         for position in 0..declaration.fields.len {
@@ -48,8 +42,6 @@ impl Binder<'_, '_> {
                 });
             }
         }
-
-        self.self_struct = saved;
     }
 
     /// Resolves the struct of the `impl` block at `node` and declares its methods as members of
@@ -91,15 +83,9 @@ impl Binder<'_, '_> {
         }
     }
 
-    /// Binds the body of every method of the `impl` block, where `Self` names its struct.
+    /// Binds the body of every method of the `impl` block.
     pub(super) fn bind_methods(&mut self, declaration: ImplDeclaration) {
-        // An unknown or non-struct target has been reported by declare_methods.
-        let symbol = self.semantic.node_symbol(declaration.target);
-        let self_struct = match self.struct_id(symbol) {
-            Some(_) => SelfStruct::Struct(symbol),
-            None => SelfStruct::Unknown,
-        };
-        let saved = std::mem::replace(&mut self.self_struct, self_struct);
+        self.in_impl = true;
 
         for position in 0..declaration.methods.len {
             let method = self.tree.children(declaration.methods)[position as usize];
@@ -108,21 +94,7 @@ impl Binder<'_, '_> {
             };
             self.bind_function_body(function);
         }
-
-        self.self_struct = saved;
-    }
-
-    /// Records that `Self` at `node` names the struct it is in, or reports that it is in none.
-    pub(super) fn bind_self_type(&mut self, node: NodeIndex) {
-        match self.self_struct {
-            SelfStruct::Struct(symbol) => self.semantic.set_node_symbol(node, symbol),
-            SelfStruct::Unknown => {}
-            SelfStruct::None => self.report(
-                self.tree.span(node),
-                "`Self` can only be used in an impl block or a struct declaration".to_owned(),
-                Some("Name the struct instead"),
-            ),
-        }
+        self.in_impl = false;
     }
 
     /// Resolves `self` at `node` to the receiver of the enclosing method, or reports that there
@@ -134,9 +106,9 @@ impl Binder<'_, '_> {
             self.semantic.set_node_symbol(node, symbol);
             return Some(symbol);
         }
-        let (message, help) = match self.self_struct {
-            SelfStruct::None => ("`self` can only be used in a method", None),
-            SelfStruct::Struct(_) | SelfStruct::Unknown => (
+        let (message, help) = match self.in_impl {
+            false => ("`self` can only be used in a method", None),
+            true => (
                 "A static method has no `self`",
                 Some("Take `self` as the first parameter, such as `&self`"),
             ),
@@ -149,23 +121,20 @@ impl Binder<'_, '_> {
     /// names, if it names one. A name that refers to anything but a struct is reported here,
     /// once, and the checker gives it the error type.
     pub(super) fn bind_type(&mut self, node: NodeIndex) {
-        match *self.tree.node(node) {
-            Node::TypeReference => {
-                let Some(symbol) = self.resolve(node) else {
-                    return;
-                };
-                let kind = self.semantic.symbol(symbol).kind;
-                if kind != SymbolKind::Struct {
-                    let name = self.tree.text(node);
-                    self.report(
-                        self.tree.span(node),
-                        format!("`{name}` is a {}, not a struct", kind.name()),
-                        None,
-                    );
-                }
-            }
-            Node::SelfType => self.bind_self_type(node),
-            _ => {}
+        if *self.tree.node(node) != Node::TypeReference {
+            return;
+        }
+        let Some(symbol) = self.resolve(node) else {
+            return;
+        };
+        let kind = self.semantic.symbol(symbol).kind;
+        if kind != SymbolKind::Struct {
+            let name = self.tree.text(node);
+            self.report(
+                self.tree.span(node),
+                format!("`{name}` is a {}, not a struct", kind.name()),
+                None,
+            );
         }
     }
 
