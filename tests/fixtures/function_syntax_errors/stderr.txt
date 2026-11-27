@@ -12,43 +12,46 @@ error: Expected a function declaration, but found `top`
   | ^^^
   = help: Only functions can be declared at the top level
 
-error: Expected `:`, but found `Float64`
+error: Expected `:` after the parameter name, but found `Float64`
  --> input.skank:5:20
   |
 5 | fn missing_colon(a Float64) {}
   |                    ^^^^^^^
   = help: Give the parameter a type, such as `a: Float64`
 
-error: Expected `:`, but found `)`
+error: Expected `:` after the parameter name, but found `)`
  --> input.skank:6:18
   |
 6 | fn missing_type(a) {}
   |                  ^
   = help: Give the parameter a type, such as `a: Float64`
 
-error: Expected `,` or `)`, but found `b`
+error: Expected `,` or `)` in the parameter list, but found `b`
  --> input.skank:7:29
   |
 7 | fn missing_comma(a: Float64 b: Float64) {}
   |                             ^
 
-error: Expected `->` or `{`, but found `:`
+error: Expected `->` or `{` after the parameter list, but found `:`
  --> input.skank:8:23
   |
 8 | fn colon_return_type(): Float64 { return 1; }
   |                       ^
+  = help: Declare a return type, such as `-> Float64`, or start the body with `{`
 
 error: Expected a type, but found `{`
  --> input.skank:9:29
   |
 9 | fn missing_return_type() -> { }
   |                             ^
+  = help: The types are `Float64`, `Bool` and `String`
 
-error: Expected `(`, but found `{`
+error: Expected `(` to start the parameter list, but found `{`
   --> input.skank:10:27
    |
 10 | fn missing_parameter_list {}
    |                           ^
+   = help: A function without parameters still needs `()`, such as `fn main()`
 
 error: Expected a function name, but found `(`
   --> input.skank:11:4
@@ -70,7 +73,7 @@ error: `return` is a reserved keyword and cannot be used as a name
    |    ^^^^^^
    = help: Choose a different name
 
-error: Expected `,` or `)`, but found `2`
+error: Expected `,` or `)` in the argument list, but found `2`
   --> input.skank:17:12
    |
 17 |     call(1 2);
@@ -82,7 +85,7 @@ error: Expected an expression, but found `,`
 18 |     call(,);
    |          ^
 
-error: Expected `:`, but found `)`
+error: Expected `:` after the parameter name, but found `)`
   --> input.skank:20:16
    |
 20 |     fn nested(x) {

@@ -129,7 +129,7 @@ impl Parser<'_> {
         })?;
 
         if self.current_token.kind != TokenKind::RightParen {
-            self.report_expected("`,` or `)`", None);
+            self.report_expected("`,` or `)` in the argument list", None);
             return None;
         }
         let end = self.current_token.span.end;
@@ -167,7 +167,11 @@ impl Parser<'_> {
         self.advance()?;
 
         let expression = self.parse_expression()?;
-        let right_paren = self.expect(TokenKind::RightParen)?;
+        let right_paren = self.expect(
+            TokenKind::RightParen,
+            "`)` to close the parenthesized expression",
+            None,
+        )?;
 
         let span = Span {
             start,

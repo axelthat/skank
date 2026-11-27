@@ -10,7 +10,10 @@ impl Parser<'_> {
             TokenKind::Bool => Node::BoolType,
             TokenKind::String => Node::StringType,
             _ => {
-                self.report_expected("a type", None);
+                self.report_expected(
+                    "a type",
+                    Some("The types are `Float64`, `Bool` and `String`"),
+                );
                 return None;
             }
         };

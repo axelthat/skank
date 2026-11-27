@@ -109,13 +109,17 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Consumes the current token if it is of `kind`, otherwise reports what was expected.
-    /// Only kinds with fixed text can be expected.
-    fn expect(&mut self, kind: TokenKind) -> Option<Token> {
+    /// Consumes the current token if it is of `kind`, otherwise reports `expected`, as
+    /// [`Parser::report_expected`] does.
+    fn expect(
+        &mut self,
+        kind: TokenKind,
+        expected: &str,
+        help: Option<&'static str>,
+    ) -> Option<Token> {
         let token = self.current_token;
         if token.kind != kind {
-            let lexeme = kind.lexeme().expect("expected token kinds have fixed text");
-            self.report_expected(&format!("`{lexeme}`"), None);
+            self.report_expected(expected, help);
             return None;
         }
         self.advance()?;
@@ -210,7 +214,8 @@ impl<'source> Parser<'source> {
     }
 
     /// Reports that `expected` was expected where the current token is, or right after the last
-    /// token when the file ends there.
+    /// token when the file ends there. `expected` says what was expected and, where it helps,
+    /// why, such as "`)` to close the argument list", and the token found is appended to it.
     fn report_expected(&mut self, expected: &str, help: Option<&'static str>) {
         let token = self.current_token;
         let (span, found) = match token.kind {

@@ -4,7 +4,7 @@ error: Expected an expression, but found `;`
 5 |     a = ;
   |         ^
 
-error: Expected `;`, but found `b`
+error: Expected `;` after the expression, but found `b`
  --> input.skank:6:12
   |
 6 |     a += 1 b = 2;
@@ -29,15 +29,14 @@ error: Expected an expression, but found `=`
 10 |     a + = 1;
    |         ^
 
-error: Expected `;`, but found end of file
+error: Expected `;` after the expression, but found end of file
   --> input.skank:12:10
    |
 12 |     a = 1
    |          ^
 
-error: Expected `}`, but found end of file
+error: Expected `}` to close the function body, but found end of file
   --> input.skank:12:10
    |
 12 |     a = 1
    |          ^
-   = help: Close the function body with `}`

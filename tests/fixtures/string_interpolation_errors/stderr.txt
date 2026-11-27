@@ -4,12 +4,12 @@ error: Expected an expression, but found `)`
 5 |     let empty = "\()";
   |                    ^
 
-error: Expected `)`, but found `count`
+error: Expected `)` to close the interpolation, but found `count`
  --> input.skank:6:34
   |
 6 |     let missing_paren = "\(count count)";
   |                                  ^^^^^
-  = help: Close the interpolation with `)`
+  = help: An interpolation holds a single expression, such as `\(a + b)`
 
 error: Unterminated string literal
  --> input.skank:7:34

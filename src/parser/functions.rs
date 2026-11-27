@@ -22,7 +22,10 @@ impl Parser<'_> {
             }
             TokenKind::LeftBrace => {}
             _ => {
-                self.report_expected("`->` or `{`", None);
+                self.report_expected(
+                    "`->` or `{` after the parameter list",
+                    Some("Declare a return type, such as `-> Float64`, or start the body with `{`"),
+                );
                 return None;
             }
         }
@@ -47,7 +50,14 @@ impl Parser<'_> {
 
     /// Parses `(name: Type, ...)`. A trailing comma is allowed.
     fn parse_formal_parameters(&mut self) -> Option<NodeIndex> {
-        let start = self.expect(TokenKind::LeftParen)?.span.start;
+        let start = self
+            .expect(
+                TokenKind::LeftParen,
+                "`(` to start the parameter list",
+                Some("A function without parameters still needs `()`, such as `fn main()`"),
+            )?
+            .span
+            .start;
 
         let items = self.with_scratch(|parser| {
             while !matches!(
@@ -65,7 +75,7 @@ impl Parser<'_> {
         })?;
 
         if self.current_token.kind != TokenKind::RightParen {
-            self.report_expected("`,` or `)`", None);
+            self.report_expected("`,` or `)` in the parameter list", None);
             return None;
         }
         let end = self.current_token.span.end;
@@ -83,14 +93,11 @@ impl Parser<'_> {
     fn parse_formal_parameter(&mut self) -> Option<NodeIndex> {
         let binding = self.parse_binding_identifier("a parameter name")?;
 
-        if self.current_token.kind != TokenKind::Colon {
-            self.report_expected(
-                "`:`",
-                Some("Give the parameter a type, such as `a: Float64`"),
-            );
-            return None;
-        }
-        self.advance()?;
+        self.expect(
+            TokenKind::Colon,
+            "`:` after the parameter name",
+            Some("Give the parameter a type, such as `a: Float64`"),
+        )?;
         let type_annotation = self.parse_type()?;
 
         let span = Span {
@@ -107,7 +114,10 @@ impl Parser<'_> {
     /// Parses `{ statements }`. A failed statement is reported and skipped, see
     /// [`Parser::recover`], so one mistake does not hide the rest of the body.
     fn parse_function_body(&mut self) -> Option<NodeIndex> {
-        let start = self.expect(TokenKind::LeftBrace)?.span.start;
+        let start = self
+            .expect(TokenKind::LeftBrace, "`{` to start the function body", None)?
+            .span
+            .start;
 
         let body = self.with_scratch(|parser| {
             while !matches!(
@@ -120,7 +130,7 @@ impl Parser<'_> {
                 }
             }
             if parser.current_token.kind == TokenKind::Eof {
-                parser.report_expected("`}`", Some("Close the function body with `}`"));
+                parser.report_expected("`}` to close the function body", None);
                 return None;
             }
             Some(())

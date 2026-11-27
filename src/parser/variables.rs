@@ -22,14 +22,18 @@ impl Parser<'_> {
             type_annotation = self.parse_type()?;
         }
 
-        if self.current_token.kind != TokenKind::Assign {
-            self.report_expected("`=`", Some("Initialize the variable, such as `= 0`"));
-            return None;
-        }
-        self.advance()?;
+        self.expect(
+            TokenKind::Assign,
+            "`=` to initialize the variable",
+            Some("Every variable needs an initial value, such as `let a = 0;`"),
+        )?;
         let init = self.parse_expression()?;
 
-        let semicolon = self.expect(TokenKind::Semicolon)?;
+        let semicolon = self.expect(
+            TokenKind::Semicolon,
+            "`;` after the variable declaration",
+            None,
+        )?;
 
         let declaration = VariableDeclaration {
             mutable,

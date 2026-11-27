@@ -4,7 +4,7 @@ error: Expected an expression, but found `;`
 2 |     let a = 1 +;
   |                ^
 
-error: Expected `)`, but found `;`
+error: Expected `)` to close the parenthesized expression, but found `;`
  --> input.skank:3:19
   |
 3 |     let b = (1 + 2;
@@ -22,7 +22,7 @@ error: Expected an expression, but found `)`
 5 |     let d = );
   |             ^
 
-error: Expected `;`, but found `2`
+error: Expected `;` after the variable declaration, but found `2`
  --> input.skank:6:15
   |
 6 |     let e = 1 2;
@@ -40,7 +40,7 @@ error: Expected an expression, but found `)`
 8 |     let g = ();
   |              ^
 
-error: Expected `)`, but found `;`
+error: Expected `)` to close the parenthesized expression, but found `;`
  --> input.skank:9:23
   |
 9 |     let h = 1 + (2 * 3;
@@ -52,9 +52,8 @@ error: Expected an expression, but found end of file
 11 |     let i = 1 -
    |                ^
 
-error: Expected `}`, but found end of file
+error: Expected `}` to close the function body, but found end of file
   --> input.skank:11:16
    |
 11 |     let i = 1 -
    |                ^
-   = help: Close the function body with `}`

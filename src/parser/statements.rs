@@ -15,7 +15,7 @@ impl Parser<'_> {
     /// Parses `expression;`, which includes assignments such as `a += 1;`.
     fn parse_expression_statement(&mut self) -> Option<NodeIndex> {
         let expression = self.parse_expression()?;
-        let semicolon = self.expect(TokenKind::Semicolon)?;
+        let semicolon = self.expect(TokenKind::Semicolon, "`;` after the expression", None)?;
         let span = Span {
             start: self.tree.span(expression).start,
             end: semicolon.span.end,
@@ -45,7 +45,8 @@ impl Parser<'_> {
         if self.current_token.kind != TokenKind::Semicolon {
             argument = self.parse_expression()?;
         }
-        let semicolon = self.expect(TokenKind::Semicolon)?;
+        let semicolon =
+            self.expect(TokenKind::Semicolon, "`;` after the return statement", None)?;
 
         let span = Span {
             start,

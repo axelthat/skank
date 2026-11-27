@@ -123,9 +123,8 @@ error: Unterminated string literal
    |                          ^^^^
    = help: Add a closing `"` before the end of the line
 
-error: Expected `}`, but found end of file
+error: Expected `}` to close the function body, but found end of file
   --> input.skank:26:25
    |
 26 |     let at_end_of_file = "abc
    |                         ^
-   = help: Close the function body with `}`

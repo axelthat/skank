@@ -44,7 +44,10 @@ impl Parser<'_> {
 
                 let right_paren = parser.current_token;
                 if right_paren.kind != TokenKind::RightParen {
-                    parser.report_expected("`)`", Some("Close the interpolation with `)`"));
+                    parser.report_expected(
+                        "`)` to close the interpolation",
+                        Some("An interpolation holds a single expression, such as `\\(a + b)`"),
+                    );
                     return None;
                 }
                 let continuation = match parser
