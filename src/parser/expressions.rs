@@ -3,11 +3,11 @@ use crate::ast::{
     BinaryExpression, BinaryOperator, CallExpression, Node, NodeIndex, ParenthesizedExpression,
     UnaryExpression, UnaryOperator,
 };
-use crate::token::{Precedence, Span, TokenKind};
+use crate::token::{Span, TokenKind, precedence};
 
 impl Parser<'_> {
     pub(super) fn parse_expression(&mut self) -> Option<NodeIndex> {
-        self.parse_expression_with(Precedence::LOWEST)
+        self.parse_expression_with(precedence::LOWEST)
     }
 
     /// Parses an expression whose infix operators all bind at least as tightly as
@@ -26,7 +26,7 @@ impl Parser<'_> {
             // Comparisons do not associate, as in Rust: `a < b < c` is rejected rather than
             // read as `(a < b) < c`. A parenthesized comparison is a prefix, so it can still be
             // compared.
-            if precedence == Precedence::COMPARISON && left_precedence == Precedence::COMPARISON {
+            if precedence == precedence::COMPARISON && left_precedence == precedence::COMPARISON {
                 self.report(
                     self.current_token.span,
                     "Comparison operators cannot be chained".to_owned(),
@@ -151,7 +151,7 @@ impl Parser<'_> {
         // No binary operator binds as tightly as a prefix one, so the argument stops at the
         // first binary operator: `-2 * 3` is `(-2) * 3`. A call binds more tightly, so `-f(1)`
         // negates the result of `f(1)`.
-        let argument = self.parse_expression_with(Precedence::UNARY)?;
+        let argument = self.parse_expression_with(precedence::UNARY)?;
 
         let span = Span {
             start: operator_token.span.start,
