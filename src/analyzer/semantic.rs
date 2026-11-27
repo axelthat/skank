@@ -127,11 +127,6 @@ impl Semantic {
         self.node_symbols[reference.as_u32() as usize] = symbol;
     }
 
-    /// Records that the symbol with the given id is read somewhere.
-    pub(crate) fn mark_read(&mut self, id: SymbolId) {
-        self.symbol_usages[id.0 as usize].read = true;
-    }
-
     /// Records that the symbol with the given id is assigned to somewhere.
     pub(crate) fn mark_assigned(&mut self, id: SymbolId) {
         self.symbol_usages[id.0 as usize].assigned = true;
@@ -251,13 +246,10 @@ pub struct Symbol {
 }
 
 /// Where a [`Symbol`] is used in code that can run, which codegen needs because Swift warns
-/// about a local that is never read, or a `var` that is never assigned. Statements after a
-/// `return` cannot run, and codegen drops them, so their uses are not counted.
+/// about a `var` that is never assigned. Statements after a `return` cannot run, and codegen
+/// drops them, so their uses are not counted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SymbolUsage {
-    /// Whether any expression reads the symbol. A compound assignment such as `a += 1` reads
-    /// its target, but `a = 1` does not.
-    pub read: bool,
     /// Whether any assignment assigns to the symbol or to one of its fields, or any call to a
     /// `&mut self` method changes it.
     pub assigned: bool,

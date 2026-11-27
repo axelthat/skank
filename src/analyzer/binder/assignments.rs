@@ -1,11 +1,9 @@
 use super::Binder;
 use crate::analyzer::assignment_root;
-use crate::analyzer::semantic::SymbolId;
-use crate::ast::{AssignmentExpression, AssignmentOperator, Node};
+use crate::ast::{AssignmentExpression, Node};
 
 impl Binder<'_, '_> {
-    /// Resolves the assigned name and every name the value reads, in source order. The target
-    /// is assigned, and also read by a compound assignment such as `+=`, but not by `=`.
+    /// Resolves the assigned name and every name the value reads, in source order.
     ///
     /// Assigning to a field, as in `a.b.c = 1`, assigns to its root `a`, which must be a
     /// mutable variable or `self`. Any other root, such as a call, is bound as it is, and the
@@ -21,15 +19,8 @@ impl Binder<'_, '_> {
             }
         };
         if let Some(symbol) = symbol {
-            self.mark_assigned_target(symbol, expression.operator);
+            self.mark_assigned(symbol);
         }
         self.bind_expression(expression.value);
-    }
-
-    fn mark_assigned_target(&mut self, symbol: SymbolId, operator: AssignmentOperator) {
-        self.mark_assigned(symbol);
-        if operator != AssignmentOperator::Assign {
-            self.mark_read(symbol);
-        }
     }
 }

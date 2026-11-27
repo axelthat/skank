@@ -7,9 +7,7 @@ impl Binder<'_, '_> {
     pub(super) fn bind_expression(&mut self, node: NodeIndex) {
         match *self.tree.node(node) {
             Node::SelfExpression => {
-                if let Some(symbol) = self.resolve_self(node) {
-                    self.mark_read(symbol);
-                }
+                self.resolve_self(node);
             }
             // The property is a member name, which the checker resolves once it knows the type
             // of the object.
@@ -26,9 +24,7 @@ impl Binder<'_, '_> {
                 }
             }
             Node::IdentifierReference => {
-                if let Some(symbol) = self.resolve(node) {
-                    self.mark_read(symbol);
-                }
+                self.resolve(node);
             }
             Node::BinaryExpression(expression) => {
                 self.bind_expression(expression.left);

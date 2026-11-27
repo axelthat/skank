@@ -24,8 +24,8 @@ pub(super) struct Binder<'a, 'source> {
     scopes: Vec<HashMap<&'source str, SymbolId>>,
     /// Whether the current node can run, which it cannot after a statement of the same body
     /// that always returns, see [`always_returns`](crate::analyzer::always_returns), or
-    /// anywhere in a function declared there. Reads and assignments are only recorded in
-    /// code that can run, because codegen drops the rest, see [`Semantic::symbol_usage`].
+    /// anywhere in a function declared there. Assignments are only recorded in code that can
+    /// run, because codegen drops the rest, see [`Semantic::symbol_usage`].
     reachable: bool,
     /// Whether the current node is in an `impl` block, where a `self` that resolves to nothing
     /// is in a static method, or in a function nested in one.
@@ -186,13 +186,6 @@ impl<'a, 'source> Binder<'a, 'source> {
                 "`main` cannot return a value".to_owned(),
                 Some("Remove the return type"),
             );
-        }
-    }
-
-    /// Records that `symbol` is read, when the current node can run.
-    fn mark_read(&mut self, symbol: SymbolId) {
-        if self.reachable {
-            self.semantic.mark_read(symbol);
         }
     }
 

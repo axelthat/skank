@@ -231,11 +231,6 @@ impl Swift<'_, '_> {
                 self.output.push('\n');
             }
             Node::ExpressionStatement(statement) => {
-                // Swift warns about an unused value, so a value is assigned to `_`, which
-                // discards it explicitly.
-                if self.semantic.node_type(statement.expression) != Type::Void {
-                    self.output.push_str("_ = ");
-                }
                 self.emit_expression(statement.expression);
                 self.output.push('\n');
             }
@@ -278,13 +273,10 @@ impl Swift<'_, '_> {
     }
 
     /// Emits a variable declaration. Swift warns about a local `var` that is never assigned,
-    /// so a `let mut` that is never assigned becomes a `let`. It also warns about a local that
-    /// is never read, so such a local is read once, by assigning it to `_`, which is the fix
-    /// Swift suggests.
+    /// so a `let mut` that is never assigned becomes a `let`.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
         let symbol = self.semantic.node_symbol(declaration.binding);
-        let usage = self.semantic.symbol_usage(symbol);
-        let is_var = declaration.mutable && usage.assigned;
+        let is_var = declaration.mutable && self.semantic.symbol_usage(symbol).assigned;
         self.output.push_str(if is_var { "var " } else { "let " });
         self.emit_name(declaration.binding);
         if !declaration.type_annotation.is_null() {
@@ -294,13 +286,6 @@ impl Swift<'_, '_> {
         self.output.push_str(" = ");
         self.emit_expression(declaration.init);
         self.output.push('\n');
-
-        if !usage.read {
-            self.emit_indent();
-            self.output.push_str("_ = ");
-            self.emit_name(declaration.binding);
-            self.output.push('\n');
-        }
     }
 
     /// Emits an `if`, without a line break after its last brace. The condition is wrapped in

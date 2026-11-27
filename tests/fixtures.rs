@@ -226,15 +226,34 @@ fn run_fixture(fixture: &Path, runtime: &Path) -> Vec<String> {
 /// Builds and runs the program for `target` in `directory`, linked against the runtime built in
 /// `runtime`, and returns its stdout and stderr. The stderr starts with whatever the build
 /// printed, because a clean build prints nothing.
+///
+/// skank accepts values and variables that are never used, which Swift and Kotlin warn about,
+/// so those warnings are turned off. Kotlin can turn off only that warning, but Swift can only
+/// turn off every warning. TypeScript does not warn about them unless asked to.
 fn run_target(target: Target, directory: &Path, runtime: &Path) -> (String, String) {
     let words = |words: &[&str]| words.iter().map(OsString::from).collect::<Vec<_>>();
     let (mut build, mut run) = match target {
         Target::Swift => (
-            words(&["swiftc", "-swift-version", "6", "main.swift", "-o", "main"]),
+            words(&[
+                "swiftc",
+                "-swift-version",
+                "6",
+                "-suppress-warnings",
+                "main.swift",
+                "-o",
+                "main",
+            ]),
             words(&["./main"]),
         ),
         Target::Kotlin => (
-            words(&["kotlinc", "Main.kt", "-include-runtime", "-d", "main.jar"]),
+            words(&[
+                "kotlinc",
+                "-Xwarning-level=UNUSED_EXPRESSION:disabled",
+                "Main.kt",
+                "-include-runtime",
+                "-d",
+                "main.jar",
+            ]),
             words(&["java", "-cp"]),
         ),
         Target::TypeScript => (

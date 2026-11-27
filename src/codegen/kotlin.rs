@@ -38,7 +38,6 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         first = false;
         match *tree.node(declaration) {
             Node::FunctionDeclaration(function) => {
-                generator.emit_suppressions(function);
                 generator.emit_function_declaration(function);
             }
             Node::StructDeclaration(_) => {
@@ -50,38 +49,6 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         generator.output.push('\n');
     }
     generator.output
-}
-
-/// Whether the block at `block`, or a block or function nested in it, emits an expression
-/// statement that Kotlin may warn is unused: any expression statement but a call or an
-/// assignment, which is more than Kotlin warns about, but never less.
-fn has_unused_expression(tree: &Tree<'_>, block: NodeIndex) -> bool {
-    super::reachable_statements(tree, block)
-        .iter()
-        .any(|&statement| is_or_has_unused_expression(tree, statement))
-}
-
-/// Whether the statement at `statement` is an expression statement that Kotlin may warn is
-/// unused, see [`has_unused_expression`], or holds one.
-fn is_or_has_unused_expression(tree: &Tree<'_>, statement: NodeIndex) -> bool {
-    match *tree.node(statement) {
-        Node::ExpressionStatement(statement) => {
-            let (expression, _) = super::operand(tree, statement.expression);
-            !matches!(
-                tree.node(expression),
-                Node::CallExpression(_) | Node::AssignmentExpression(_)
-            )
-        }
-        Node::FunctionDeclaration(declaration) => has_unused_expression(tree, declaration.body),
-        Node::BlockStatement(_) => has_unused_expression(tree, statement),
-        // The alternate is a block, or the `if` of an `else if`.
-        Node::IfStatement(statement) => {
-            has_unused_expression(tree, statement.consequent)
-                || (!statement.alternate.is_null()
-                    && is_or_has_unused_expression(tree, statement.alternate))
-        }
-        _ => false,
-    }
 }
 
 struct Kotlin<'a, 'source> {
@@ -96,17 +63,6 @@ struct Kotlin<'a, 'source> {
 }
 
 impl Kotlin<'_, '_> {
-    /// Kotlin warns about an expression statement whose value is unused, unless it is a call or
-    /// an operation, and has no way to discard a value explicitly but the experimental `val _`.
-    /// So the warning is suppressed for the whole function, which covers the functions nested
-    /// in it, by an annotation on a line of its own before it.
-    fn emit_suppressions(&mut self, declaration: FunctionDeclaration) {
-        if has_unused_expression(self.tree, declaration.body) {
-            self.output.push_str("@Suppress(\"UNUSED_EXPRESSION\")\n");
-            self.emit_indent();
-        }
-    }
-
     /// Emits a class whose primary constructor declares a property for every field, followed
     /// by `skankCopy`, `skankEquals`, every method that takes `self`, and a companion object
     /// with every static method. Each property is a `@JvmField`, a plain field without the
@@ -225,7 +181,6 @@ impl Kotlin<'_, '_> {
     /// Emits a method, without a line break after its closing brace. One that takes `mut self`
     /// and changes it starts by copying `this`.
     fn emit_method(&mut self, declaration: FunctionDeclaration) {
-        self.emit_suppressions(declaration);
         let copies_self = super::copies_self(self.tree, self.semantic, declaration);
         let saved = self.receiver;
         self.receiver = if copies_self {
