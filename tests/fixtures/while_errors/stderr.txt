@@ -1,0 +1,108 @@
+error: `a` is already declared in an enclosing scope
+  --> input.skank:49:13
+   |
+49 |         let a = 2;
+   |             ^
+   = help: Rename this variable
+
+error: Cannot find `c` in this scope
+  --> input.skank:52:5
+   |
+52 |     c;
+   |     ^
+
+error: `a` is already declared in an enclosing scope
+  --> input.skank:54:13
+   |
+54 |         let a = 2;
+   |             ^
+   = help: Rename this variable
+
+error: Cannot find `d` in this scope
+  --> input.skank:56:13
+   |
+56 |     } while d;
+   |             ^
+
+error: Function `whileReturns` must return a value of type `Float64`
+ --> input.skank:9:32
+  |
+9 | fn whileReturns(a: Float64) -> Float64 {
+  |                                ^^^^^^^
+  = help: Add a `return` statement
+
+error: Function `whileTrue` must return a value of type `Float64`
+  --> input.skank:15:19
+   |
+15 | fn whileTrue() -> Float64 {
+   |                   ^^^^^^^
+   = help: Add a `return` statement
+
+error: Function `doWithoutReturn` must return a value of type `Float64`
+  --> input.skank:22:35
+   |
+22 | fn doWithoutReturn(a: Float64) -> Float64 {
+   |                                   ^^^^^^^
+   = help: Add a `return` statement
+
+error: The condition of a `while` must be of type `Bool`, but found type `Float64`
+  --> input.skank:34:11
+   |
+34 |     while a {}
+   |           ^
+
+error: The condition of a `while` must be of type `Bool`, but found type `String`
+  --> input.skank:35:11
+   |
+35 |     while "true" {}
+   |           ^^^^^^
+
+error: The condition of a `while` must be of type `Bool`, but found type `Point`
+  --> input.skank:36:11
+   |
+36 |     while p {}
+   |           ^
+
+error: The condition of a `do`-`while` must be of type `Bool`, but found type `Float64`
+  --> input.skank:37:17
+   |
+37 |     do {} while a;
+   |                 ^
+
+error: The condition of a `do`-`while` must be of type `Bool`, but found type `String`
+  --> input.skank:38:17
+   |
+38 |     do {} while "true";
+   |                 ^^^^^^
+
+error: The condition of a `do`-`while` must be of type `Bool`, but found type `Point`
+  --> input.skank:39:17
+   |
+39 |     do {} while p;
+   |                 ^
+
+error: `nothing` does not return a value
+  --> input.skank:41:11
+   |
+41 |     while nothing() {}
+   |           ^^^^^^^^^
+
+error: `nothing` does not return a value
+  --> input.skank:42:17
+   |
+42 |     do {} while nothing();
+   |                 ^^^^^^^^^
+
+error: An assignment does not produce a value
+  --> input.skank:44:11
+   |
+44 |     while b = false {}
+   |           ^^^^^^^^^
+   = help: Assign in a statement of its own, such as `a = 1;`
+
+error: An assignment does not produce a value
+  --> input.skank:45:17
+   |
+45 |     do {} while b = false;
+   |                 ^^^^^^^^^
+   = help: Assign in a statement of its own, such as `a = 1;`

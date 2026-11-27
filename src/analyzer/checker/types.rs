@@ -35,6 +35,8 @@ impl Checker<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)

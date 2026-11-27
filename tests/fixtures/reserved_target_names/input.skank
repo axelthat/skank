@@ -19,7 +19,6 @@ fn main() {
     let defer = 16;
     let mut deinit = 17;
     let delete = 18;
-    let mut do = 19;
     let mut enum = 21;
     let eval = 22;
     let mut export = 23;
@@ -71,7 +70,6 @@ fn main() {
     let mut void = 75;
     let when = 76;
     let mut where = 77;
-    let while = 78;
     let mut with = 79;
     let yield = 80;
     let mut name = 81;

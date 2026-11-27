@@ -1,6 +1,6 @@
 use super::Binder;
 use crate::analyzer::always_returns;
-use crate::ast::{IfStatement, IndexRange, Node, NodeIndex};
+use crate::ast::{DoWhileStatement, IfStatement, IndexRange, Node, NodeIndex, WhileStatement};
 
 impl Binder<'_, '_> {
     pub(super) fn bind_statement(&mut self, node: NodeIndex) {
@@ -21,6 +21,8 @@ impl Binder<'_, '_> {
                 }
             }
             Node::IfStatement(statement) => self.bind_if_statement(statement),
+            Node::WhileStatement(statement) => self.bind_while_statement(statement),
+            Node::DoWhileStatement(statement) => self.bind_do_while_statement(statement),
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::FieldDeclaration(_)
@@ -79,6 +81,23 @@ impl Binder<'_, '_> {
             Node::IfStatement(alternate) => self.bind_if_statement(alternate),
             _ => self.bind_block_statement(statement.alternate),
         }
+    }
+
+    /// Binds the test and the body of a `while`, the body in a scope of its own.
+    fn bind_while_statement(&mut self, statement: WhileStatement) {
+        self.bind_expression(statement.test);
+        self.bind_block_statement(statement.body);
+    }
+
+    /// Binds the body of a `do`-`while` in a scope of its own, then its test, which is outside
+    /// that scope, so it cannot use the names declared in the body. Kotlin would allow them,
+    /// but Swift and TypeScript would not.
+    ///
+    /// The test is as reachable as the statement, even when the body always returns, because
+    /// codegen emits it with the statement.
+    fn bind_do_while_statement(&mut self, statement: DoWhileStatement) {
+        self.bind_block_statement(statement.body);
+        self.bind_expression(statement.test);
     }
 
     /// Binds the statements of the block at `node` in a new scope, so the names declared in

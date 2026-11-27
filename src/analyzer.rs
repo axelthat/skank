@@ -32,11 +32,13 @@ pub(crate) fn assignment_root(tree: &Tree<'_>, mut target: NodeIndex) -> NodeInd
 }
 
 /// Whether the statement at `statement` returns on every path through it, so the statements
-/// after it cannot run: a `return`, a block with such a statement, or an `if` with an `else`
-/// whose every branch returns.
+/// after it cannot run: a `return`, a block with such a statement, an `if` with an `else`
+/// whose every branch returns, or a `do`-`while` whose body returns, since the body runs at
+/// least once. A `while` never does, since its body may not run at all.
 ///
 /// Only the structure counts, not the values of the conditions, as in Kotlin, which rejects a
-/// function whose only `return` is in `if (true) { ... }`.
+/// function whose only `return` is in `if (true) { ... }`. A `while true { ... }` is no
+/// exception, so a function with a return type still needs a `return` after one.
 pub(crate) fn always_returns(tree: &Tree<'_>, statement: NodeIndex) -> bool {
     match *tree.node(statement) {
         Node::ReturnStatement(_) => true,
@@ -49,6 +51,7 @@ pub(crate) fn always_returns(tree: &Tree<'_>, statement: NodeIndex) -> bool {
                 && always_returns(tree, statement.consequent)
                 && always_returns(tree, statement.alternate)
         }
+        Node::DoWhileStatement(statement) => always_returns(tree, statement.body),
         _ => false,
     }
 }

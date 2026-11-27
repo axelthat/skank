@@ -34,7 +34,7 @@ pub fn contains_reserved_word(word: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(reserved))
 }
 
-const KEYWORDS: [TokenKind; 14] = [
+const KEYWORDS: [TokenKind; 16] = [
     TokenKind::Let,
     TokenKind::Mut,
     TokenKind::True,
@@ -46,6 +46,8 @@ const KEYWORDS: [TokenKind; 14] = [
     TokenKind::SelfValue,
     TokenKind::If,
     TokenKind::Else,
+    TokenKind::While,
+    TokenKind::Do,
     TokenKind::Float64,
     TokenKind::Bool,
     TokenKind::String,
@@ -53,7 +55,7 @@ const KEYWORDS: [TokenKind; 14] = [
 
 const LENGTH_MIN: u32 = 2;
 const LENGTH_MAX: u32 = 7;
-const TABLE_LEN: u32 = 256;
+const TABLE_LEN: u32 = 32;
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -65,7 +67,7 @@ struct Entry {
 // A perfect hash over (first, second, last, length). The multipliers were found by offline
 // search so that every keyword lands in a distinct slot of the table.
 const fn hash(first: u8, second: u8, last: u8, length: u32) -> u32 {
-    let sum = first as u32 + second as u32 + last as u32 + length;
+    let sum = first as u32 + 2 * second as u32 + last as u32 + 4 * length;
     sum & (TABLE_LEN - 1)
 }
 

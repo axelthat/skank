@@ -43,10 +43,13 @@ impl Context {
     /// `self` parameter. It does not cross into a method body, so a function nested in a
     /// method is not a method.
     const IN_IMPL: Context = Context(1 << 1);
-    /// Inside the test of an `if`, where a `{` after a name starts the consequent rather than
-    /// a struct literal, as in Rust. It does not cross into delimiters that end an expression
-    /// unambiguously, such as parentheses, see [`Parser::parse_delimited_expression`].
+    /// Inside the test of an `if` or `while`, where a `{` after a name starts the block rather
+    /// than a struct literal, as in Rust. It does not cross into delimiters that end an
+    /// expression unambiguously, such as parentheses, see [`Parser::parse_delimited_expression`].
     const NO_STRUCT_LITERAL: Context = Context(1 << 2);
+    /// Set with [`Context::NO_STRUCT_LITERAL`] in the test of a `while` rather than an `if`,
+    /// only so that a struct literal there is reported with the right keyword.
+    const IN_WHILE_TEST: Context = Context(1 << 3);
 
     /// Whether every context of `other` is set in `self`.
     const fn contains(self, other: Context) -> bool {
@@ -153,7 +156,8 @@ impl<'source> Parser<'source> {
     }
 
     /// Skips tokens after a failed statement or declaration until the start of the next one,
-    /// which follows a `;` or begins with `let`, `fn`, `return`, `if`, `struct` or `impl`, or until
+    /// which follows a `;` or begins with `let`, `fn`, `return`, `if`, `while`, `do`, `struct` or
+    /// `impl`, or until
     /// `terminator`, the token that closes the enclosing body, such as the `}` of a function
     /// body. The program body has no terminator.
     ///
@@ -189,6 +193,8 @@ impl<'source> Parser<'source> {
                         | TokenKind::Fn
                         | TokenKind::Return
                         | TokenKind::If
+                        | TokenKind::While
+                        | TokenKind::Do
                         | TokenKind::Struct
                         | TokenKind::Impl
                 )

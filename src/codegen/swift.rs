@@ -1,9 +1,9 @@
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex, ReturnStatement,
-    StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    DoWhileStatement, FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex,
+    ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
+    VariableDeclaration, WhileStatement,
 };
 use crate::keyword::RESERVED_WORD;
 
@@ -239,6 +239,14 @@ impl Swift<'_, '_> {
                 self.emit_if_statement(statement);
                 self.output.push('\n');
             }
+            Node::WhileStatement(statement) => {
+                self.emit_while_statement(statement);
+                self.output.push('\n');
+            }
+            Node::DoWhileStatement(statement) => {
+                self.emit_do_while_statement(statement);
+                self.output.push('\n');
+            }
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
@@ -306,6 +314,25 @@ impl Swift<'_, '_> {
             Node::IfStatement(alternate) => self.emit_if_statement(alternate),
             _ => self.emit_block(statement.alternate, None),
         }
+    }
+
+    /// Emits a `while`, with its test in `Bool(...)` as in an `if`, see
+    /// [`Self::emit_if_statement`].
+    fn emit_while_statement(&mut self, statement: WhileStatement) {
+        self.output.push_str("while Bool(");
+        self.emit_expression(statement.test);
+        self.output.push_str(") ");
+        self.emit_block(statement.body, None);
+    }
+
+    /// Emits a `do`-`while` as a `repeat`-`while`, with its test in `Bool(...)` as in an `if`,
+    /// see [`Self::emit_if_statement`].
+    fn emit_do_while_statement(&mut self, statement: DoWhileStatement) {
+        self.output.push_str("repeat ");
+        self.emit_block(statement.body, None);
+        self.output.push_str(" while Bool(");
+        self.emit_expression(statement.test);
+        self.output.push(')');
     }
 
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
@@ -440,6 +467,8 @@ impl Swift<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
@@ -506,6 +535,8 @@ impl Swift<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier

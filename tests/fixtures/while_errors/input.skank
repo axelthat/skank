@@ -1,0 +1,57 @@
+struct Point {
+    x: Float64,
+}
+
+fn nothing() {}
+
+// A function with a return type must return on every path. A `while` never does, whatever
+// its condition, since its body may not run.
+fn whileReturns(a: Float64) -> Float64 {
+    while a > 0 {
+        return 1;
+    }
+}
+
+fn whileTrue() -> Float64 {
+    while true {
+        return 1;
+    }
+}
+
+// A `do`-`while` returns on every path only when its body does.
+fn doWithoutReturn(a: Float64) -> Float64 {
+    do {
+        if a > 0 {
+            return 1;
+        }
+    } while a > 0;
+}
+
+fn main() {
+    let a = 1;
+    let p = Point { x: 1 };
+    // a condition must be a Bool
+    while a {}
+    while "true" {}
+    while p {}
+    do {} while a;
+    do {} while "true";
+    do {} while p;
+    // a condition must have a value
+    while nothing() {}
+    do {} while nothing();
+    let mut b = true;
+    while b = false {}
+    do {} while b = false;
+
+    // a name declared in a body cannot redeclare an enclosing one, and is gone after it
+    while b {
+        let a = 2;
+        let c = 3;
+    }
+    c;
+    do {
+        let a = 2;
+        let d = true;
+    } while d;
+}

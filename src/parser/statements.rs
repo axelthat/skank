@@ -1,6 +1,7 @@
 use super::{Context, Parser};
 use crate::ast::{
-    BlockStatement, ExpressionStatement, IfStatement, Node, NodeIndex, ReturnStatement,
+    BlockStatement, DoWhileStatement, ExpressionStatement, IfStatement, Node, NodeIndex,
+    ReturnStatement, WhileStatement,
 };
 use crate::token::{Span, TokenKind};
 
@@ -11,6 +12,8 @@ impl Parser<'_> {
             TokenKind::Fn => self.parse_function_declaration(),
             TokenKind::Return => self.parse_return_statement(),
             TokenKind::If => self.parse_if_statement(),
+            TokenKind::While => self.parse_while_statement(),
+            TokenKind::Do => self.parse_do_while_statement(),
             TokenKind::Else => {
                 self.report(
                     self.current_token.span,
@@ -138,7 +141,76 @@ impl Parser<'_> {
         Some(self.tree.add_node(Node::IfStatement(statement), span))
     }
 
-    /// Parses `{ statements }`, a function body or the block of an `if` or `else`, with the
+    /// Parses `while test { ... }`.
+    fn parse_while_statement(&mut self) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::While);
+        let start = self.current_token.span.start;
+        self.advance()?;
+
+        // A `{` after a name in the test starts the body, not a struct literal.
+        let context = self
+            .context
+            .with(Context::NO_STRUCT_LITERAL)
+            .with(Context::IN_WHILE_TEST);
+        let test = self.with_context(context, Self::parse_expression)?;
+
+        if self.current_token.kind != TokenKind::LeftBrace {
+            self.report_expected(
+                "`{` after the `while` condition",
+                Some("The body of a `while` must be in braces, such as `while a > 0 { ... }`"),
+            );
+            return None;
+        }
+        let body = self.parse_block_statement("`}` to close the block")?;
+
+        let span = Span {
+            start,
+            end: self.tree.span(body).end,
+        };
+        let statement = WhileStatement { test, body };
+        Some(self.tree.add_node(Node::WhileStatement(statement), span))
+    }
+
+    /// Parses `do { ... } while test;`. Nothing follows the test but the `;`, so a struct
+    /// literal in it is unambiguous and needs no parentheses.
+    fn parse_do_while_statement(&mut self) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::Do);
+        let start = self.current_token.span.start;
+        self.advance()?;
+
+        if self.current_token.kind != TokenKind::LeftBrace {
+            self.report_expected(
+                "`{` after `do`",
+                Some("The body of a `do` must be in braces, such as `do { ... } while a > 0;`"),
+            );
+            return None;
+        }
+        let body = self.parse_block_statement("`}` to close the block")?;
+
+        self.expect(
+            TokenKind::While,
+            "`while` after the body of a `do`",
+            Some(
+                "A `do` body must be followed by its condition, such as `do { ... } while a > 0;`",
+            ),
+        )?;
+        let test = self.parse_expression()?;
+        let semicolon = self.expect(
+            TokenKind::Semicolon,
+            "`;` after the `do`-`while` condition",
+            None,
+        )?;
+
+        let span = Span {
+            start,
+            end: semicolon.span.end,
+        };
+        let statement = DoWhileStatement { body, test };
+        Some(self.tree.add_node(Node::DoWhileStatement(statement), span))
+    }
+
+    /// Parses `{ statements }`, a function body or the block of an `if`, `else`, `while` or
+    /// `do`, with the
     /// `{` as the current token. `closing` is what is expected when the file ends before the
     /// `}`, such as "`}` to close the function body". A failed statement is reported and
     /// skipped, see [`Parser::recover`], so one mistake does not hide the rest of the block.

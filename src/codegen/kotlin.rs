@@ -3,9 +3,9 @@ use std::fmt::Write;
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex, ReturnStatement,
-    StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    DoWhileStatement, FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex,
+    ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
+    VariableDeclaration, WhileStatement,
 };
 
 use super::INDENT;
@@ -271,6 +271,8 @@ impl Kotlin<'_, '_> {
             Node::ExpressionStatement(statement) => self.emit_expression(statement.expression),
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
             Node::IfStatement(statement) => self.emit_if_statement(statement),
+            Node::WhileStatement(statement) => self.emit_while_statement(statement),
+            Node::DoWhileStatement(statement) => self.emit_do_while_statement(statement),
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
@@ -331,6 +333,21 @@ impl Kotlin<'_, '_> {
             Node::IfStatement(alternate) => self.emit_if_statement(alternate),
             _ => self.emit_block(statement.alternate, None),
         }
+    }
+
+    fn emit_while_statement(&mut self, statement: WhileStatement) {
+        self.output.push_str("while (");
+        self.emit_expression(statement.test);
+        self.output.push_str(") ");
+        self.emit_block(statement.body, None);
+    }
+
+    fn emit_do_while_statement(&mut self, statement: DoWhileStatement) {
+        self.output.push_str("do ");
+        self.emit_block(statement.body, None);
+        self.output.push_str(" while (");
+        self.emit_expression(statement.test);
+        self.output.push(')');
     }
 
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
@@ -468,6 +485,8 @@ impl Kotlin<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::CallExpression(_)
             | Node::VariableDeclaration(_)
@@ -532,6 +551,8 @@ impl Kotlin<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier

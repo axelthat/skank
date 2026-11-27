@@ -1,0 +1,40 @@
+struct Point {
+    x: Float64,
+}
+
+// a `while` and a `do` are only allowed in a function
+while true {}
+do {} while true;
+
+fn main() {
+    let a = 1;
+    let p = Point { x: 1 };
+    // `while` and `do` are keywords
+    let while = 1;
+    let do = 2;
+    // the body of a `while` and of a `do` must be in braces
+    while a > 0 return;
+    do return; while a > 0;
+    // a `while` needs a condition
+    while {}
+    // a `do` body needs `while` and a condition after it
+    do {} a > 0;
+    do {} while;
+    // a `do`-`while` ends with `;`
+    do {} while a > 0
+    let b = 1;
+    // a struct literal in a `while` condition must be in parentheses
+    while p == Point { x: 1 } {}
+    while Point { x: 1 } == p {}
+    // a `{` after a name starts the body unless a field name and `:` follow it, so this
+    // compares `p` with the struct `Point` itself
+    while p == Point {}
+}
+
+fn unclosed(a: Float64) {
+    // the `do` body is left unclosed, so the `}` of the function closes it instead
+    do {
+    while a > 0 {
+        a;
+    }
+}

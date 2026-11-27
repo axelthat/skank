@@ -1,9 +1,9 @@
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex, ReturnStatement,
-    StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration,
+    DoWhileStatement, FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex,
+    ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
+    VariableDeclaration, WhileStatement,
 };
 use crate::keyword::RESERVED_WORD;
 
@@ -303,6 +303,14 @@ impl TypeScript<'_, '_> {
                 self.emit_if_statement(statement);
                 self.output.push('\n');
             }
+            Node::WhileStatement(statement) => {
+                self.emit_while_statement(statement);
+                self.output.push('\n');
+            }
+            Node::DoWhileStatement(statement) => {
+                self.emit_do_while_statement(statement);
+                self.output.push_str(";\n");
+            }
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::StructDeclaration(_)
@@ -369,6 +377,21 @@ impl TypeScript<'_, '_> {
             Node::IfStatement(alternate) => self.emit_if_statement(alternate),
             _ => self.emit_block(statement.alternate, None),
         }
+    }
+
+    fn emit_while_statement(&mut self, statement: WhileStatement) {
+        self.output.push_str("while (");
+        self.emit_expression(statement.test);
+        self.output.push_str(") ");
+        self.emit_block(statement.body, None);
+    }
+
+    fn emit_do_while_statement(&mut self, statement: DoWhileStatement) {
+        self.output.push_str("do ");
+        self.emit_block(statement.body, None);
+        self.output.push_str(" while (");
+        self.emit_expression(statement.test);
+        self.output.push(')');
     }
 
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
@@ -495,6 +518,8 @@ impl TypeScript<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::BindingIdentifier
             | Node::IdentifierReference
@@ -568,6 +593,8 @@ impl TypeScript<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfStatement(_)
+            | Node::WhileStatement(_)
+            | Node::DoWhileStatement(_)
             | Node::BlockStatement(_)
             | Node::VariableDeclaration(_)
             | Node::BindingIdentifier

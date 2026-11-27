@@ -128,6 +128,8 @@ pub enum Node {
     VariableDeclaration(VariableDeclaration),
     ReturnStatement(ReturnStatement),
     IfStatement(IfStatement),
+    WhileStatement(WhileStatement),
+    DoWhileStatement(DoWhileStatement),
     BlockStatement(BlockStatement),
     ExpressionStatement(ExpressionStatement),
     BindingIdentifier,
@@ -424,8 +426,46 @@ pub struct IfStatement {
     pub alternate: NodeIndex,
 }
 
-/// Statements in braces: the body of a function, or the consequent or alternate of an
-/// `IfStatement`. Its span covers the braces.
+/// A `while` statement, which runs its body for as long as its test is true, testing it
+/// before each run. Braces are always required, and parentheses around the test are
+/// optional, as in an `if`.
+///
+/// ## Example
+/// ```skank
+/// while a > 0 { a -= 1; }
+/// //    ^^^^^ test
+/// //          ^^^^^^^^^^^ body
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WhileStatement {
+    /// Any expression. It is never a struct literal, unless parenthesized, because the `{`
+    /// after a name would be taken for the start of the body.
+    pub test: NodeIndex,
+    /// A `BlockStatement`.
+    pub body: NodeIndex,
+}
+
+/// A `do`-`while` statement, which runs its body, then again for as long as its test is
+/// true, testing it after each run. Braces are always required, parentheses around the test
+/// are optional, and the statement ends with a `;`, which its span covers.
+///
+/// ## Example
+/// ```skank
+/// do { a -= 1; } while a > 0;
+/// // ^^^^^^^^^^^ body
+/// //                   ^^^^^ test
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DoWhileStatement {
+    /// A `BlockStatement`.
+    pub body: NodeIndex,
+    /// Any expression. A struct literal needs no parentheses, because no block follows it.
+    pub test: NodeIndex,
+}
+
+/// Statements in braces: the body of a function, the consequent or alternate of an
+/// `IfStatement`, or the body of a `WhileStatement` or `DoWhileStatement`. Its span covers
+/// the braces.
 ///
 /// ## Example
 /// ```skank

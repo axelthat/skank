@@ -1,0 +1,114 @@
+error: Expected a declaration, but found `while`
+ --> input.skank:6:1
+  |
+6 | while true {}
+  | ^^^^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: Expected a declaration, but found `do`
+ --> input.skank:7:1
+  |
+7 | do {} while true;
+  | ^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: Expected a declaration, but found `while`
+ --> input.skank:7:7
+  |
+7 | do {} while true;
+  |       ^^^^^
+  = help: Only functions, structs and impl blocks can be declared at the top level
+
+error: `while` is a reserved keyword and cannot be used as a name
+  --> input.skank:13:9
+   |
+13 |     let while = 1;
+   |         ^^^^^
+   = help: Choose a different name
+
+error: `do` is a reserved keyword and cannot be used as a name
+  --> input.skank:14:9
+   |
+14 |     let do = 2;
+   |         ^^
+   = help: Choose a different name
+
+error: Expected `{` after the `while` condition, but found `return`
+  --> input.skank:16:17
+   |
+16 |     while a > 0 return;
+   |                 ^^^^^^
+   = help: The body of a `while` must be in braces, such as `while a > 0 { ... }`
+
+error: Expected `{` after `do`, but found `return`
+  --> input.skank:17:8
+   |
+17 |     do return; while a > 0;
+   |        ^^^^^^
+   = help: The body of a `do` must be in braces, such as `do { ... } while a > 0;`
+
+error: Expected `{` after the `while` condition, but found `;`
+  --> input.skank:17:27
+   |
+17 |     do return; while a > 0;
+   |                           ^
+   = help: The body of a `while` must be in braces, such as `while a > 0 { ... }`
+
+error: Expected an expression, but found `{`
+  --> input.skank:19:11
+   |
+19 |     while {}
+   |           ^
+
+error: Expected `while` after the body of a `do`, but found `a`
+  --> input.skank:21:11
+   |
+21 |     do {} a > 0;
+   |           ^
+   = help: A `do` body must be followed by its condition, such as `do { ... } while a > 0;`
+
+error: Expected an expression, but found `;`
+  --> input.skank:22:16
+   |
+22 |     do {} while;
+   |                ^
+
+error: Expected `;` after the `do`-`while` condition, but found `let`
+  --> input.skank:25:5
+   |
+25 |     let b = 1;
+   |     ^^^
+
+error: A struct literal in a `while` condition must be in parentheses
+  --> input.skank:27:16
+   |
+27 |     while p == Point { x: 1 } {}
+   |                ^^^^^^^^^^^^^^
+   = help: Wrap the struct literal in parentheses, such as `while a == (Point { x: 1 }) { ... }`
+
+error: A struct literal in a `while` condition must be in parentheses
+  --> input.skank:28:11
+   |
+28 |     while Point { x: 1 } == p {}
+   |           ^^^^^^^^^^^^^^
+   = help: Wrap the struct literal in parentheses, such as `while a == (Point { x: 1 }) { ... }`
+
+error: Expected `while` after the body of a `do`, but found end of file
+  --> input.skank:40:2
+   |
+40 | }
+   |  ^
+   = help: A `do` body must be followed by its condition, such as `do { ... } while a > 0;`
+
+error: Expected `}` to close the function body, but found end of file
+  --> input.skank:40:2
+   |
+40 | }
+   |  ^
+
+error: `Point` is a struct and cannot be used as a value
+  --> input.skank:31:16
+   |
+31 |     while p == Point {}
+   |                ^^^^^
+   = help: Create a value with a struct literal, such as `User { ... }`

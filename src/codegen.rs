@@ -66,8 +66,8 @@ fn operand(tree: &Tree<'_>, mut node: NodeIndex) -> (NodeIndex, bool) {
     (node, is_operation)
 }
 
-/// The statements of the block at `block`, a function body or a branch of an `if`, that can
-/// run: every statement up to and including the first that always returns, see
+/// The statements of the block at `block`, a function body, a branch of an `if` or the body
+/// of a loop, that can run: every statement up to and including the first that always returns, see
 /// [`always_returns`]. Swift warns about the statements after it, which skank accepts, so they
 /// are not emitted.
 fn reachable_statements<'a>(tree: &'a Tree<'_>, block: NodeIndex) -> &'a [NodeIndex] {

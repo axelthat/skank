@@ -11,7 +11,8 @@ impl Parser<'_> {
     }
 
     /// Parses an expression between delimiters, such as the parentheses of a call, that end it
-    /// unambiguously, so it may hold a struct literal even inside the test of an `if`.
+    /// unambiguously, so it may hold a struct literal even inside the test of an `if` or
+    /// `while`.
     pub(super) fn parse_delimited_expression(&mut self) -> Option<NodeIndex> {
         let context = self.context.without(Context::NO_STRUCT_LITERAL);
         self.with_context(context, Self::parse_expression)
@@ -128,10 +129,10 @@ impl Parser<'_> {
     /// Parses a name, which starts a struct literal when `{` follows it, as in
     /// `User { name: "Nick" }`, and is an `IdentifierReference` otherwise.
     ///
-    /// In the test of an `if`, a `{` after a name starts the consequent instead, as in Rust,
-    /// so `if a { ... }` tests `a`. A struct literal there must be parenthesized. One that is
-    /// not is still recognized by its `{ field:`, reported, and parsed, so that the `if`
-    /// parses on.
+    /// In the test of an `if` or `while`, a `{` after a name starts the block instead, as in
+    /// Rust, so `if a { ... }` tests `a`. A struct literal there must be parenthesized. One
+    /// that is not is still recognized by its `{ field:`, reported, and parsed, so that the
+    /// statement parses on.
     fn parse_name_or_struct_expression(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         self.advance()?;
@@ -147,14 +148,20 @@ impl Parser<'_> {
         let name = self.tree.add_node(Node::TypeReference, token.span);
         let expression = self.parse_struct_expression(name)?;
         if restricted {
-            self.report(
-                self.tree.span(expression),
-                "A struct literal in an `if` condition must be in parentheses".to_owned(),
-                Some(
+            let (message, help) = if self.context.contains(Context::IN_WHILE_TEST) {
+                (
+                    "A struct literal in a `while` condition must be in parentheses",
+                    "Wrap the struct literal in parentheses, such as \
+                     `while a == (Point { x: 1 }) { ... }`",
+                )
+            } else {
+                (
+                    "A struct literal in an `if` condition must be in parentheses",
                     "Wrap the struct literal in parentheses, such as \
                      `if a == (Point { x: 1 }) { ... }`",
-                ),
-            );
+                )
+            };
+            self.report(self.tree.span(expression), message.to_owned(), Some(help));
         }
         Some(expression)
     }

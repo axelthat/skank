@@ -19,6 +19,15 @@ impl Checker<'_, '_> {
             }
             Node::ReturnStatement(statement) => self.check_return_statement(node, statement),
             Node::IfStatement(statement) => self.check_if_statement(statement),
+            Node::WhileStatement(statement) => {
+                self.check_condition(statement.test, "a `while`");
+                self.check_block_statement(statement.body);
+            }
+            // The test is as reachable as the statement, as in the binder.
+            Node::DoWhileStatement(statement) => {
+                self.check_block_statement(statement.body);
+                self.check_condition(statement.test, "a `do`-`while`");
+            }
             Node::Program(_)
             | Node::BlockStatement(_)
             | Node::FieldDeclaration(_)
@@ -66,21 +75,9 @@ impl Checker<'_, '_> {
         self.reachable = reachable;
     }
 
-    /// Checks that the test of an `if` is a Bool, as skank converts no other type to one, and
-    /// checks its branches.
+    /// Checks the test of an `if` and its branches.
     fn check_if_statement(&mut self, statement: IfStatement) {
-        let test_type = self.check_value(statement.test);
-        if test_type != Type::Bool && test_type != Type::Error {
-            self.report(
-                self.tree.span(statement.test),
-                format!(
-                    "The condition of an `if` must be of type `Bool`, but found type `{}`",
-                    self.type_name(test_type)
-                ),
-                None,
-            );
-        }
-
+        self.check_condition(statement.test, "an `if`");
         self.check_block_statement(statement.consequent);
         if statement.alternate.is_null() {
             return;
@@ -88,6 +85,22 @@ impl Checker<'_, '_> {
         match *self.tree.node(statement.alternate) {
             Node::IfStatement(alternate) => self.check_if_statement(alternate),
             _ => self.check_block_statement(statement.alternate),
+        }
+    }
+
+    /// Checks that `test`, the condition of `statement`, such as "an `if`", is a Bool, as
+    /// skank converts no other type to one.
+    fn check_condition(&mut self, test: NodeIndex, statement: &str) {
+        let test_type = self.check_value(test);
+        if test_type != Type::Bool && test_type != Type::Error {
+            self.report(
+                self.tree.span(test),
+                format!(
+                    "The condition of {statement} must be of type `Bool`, but found type `{}`",
+                    self.type_name(test_type)
+                ),
+                None,
+            );
         }
     }
 

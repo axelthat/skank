@@ -20,7 +20,8 @@ pub(super) struct Binder<'a, 'source> {
     /// The scopes enclosing the current node, innermost last, each mapping the names declared
     /// in it so far to their symbols. The first is the top level, which holds the functions and
     /// structs, each function body adds one, which holds its parameters and locals, and a
-    /// method's `self`, and each block of an `if` adds one, which holds its locals.
+    /// method's `self`, and each block of an `if`, `else`, `while` or `do` adds one, which
+    /// holds its locals.
     scopes: Vec<HashMap<&'source str, SymbolId>>,
     /// Whether the current node can run, which it cannot after a statement of the same body
     /// that always returns, see [`always_returns`](crate::analyzer::always_returns), or
