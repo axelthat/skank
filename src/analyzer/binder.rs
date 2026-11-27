@@ -58,35 +58,48 @@ impl<'a, 'source> Binder<'a, 'source> {
     }
 
     /// Creates a symbol for the name at `binding` in the innermost scope, or reports a
-    /// redeclaration when that scope already has the name. A name in an outer scope is
-    /// shadowed instead, which the symbol records. A redeclared binding is left without a
-    /// symbol.
-    fn declare(&mut self, binding: NodeIndex, mut symbol: Symbol) {
+    /// redeclaration when any enclosing scope already has the name.
+    ///
+    /// No name can shadow another, because the targets disagree on what a name means before
+    /// the declaration that shadows it: TypeScript rejects a reference before a `let` anywhere
+    /// in its block, and Swift and TypeScript hoist a nested function to the top of its body,
+    /// so an earlier call would call it instead of the outer function.
+    ///
+    /// A binding that redeclares a name of the same scope is left without a symbol. One that
+    /// redeclares a name of an enclosing scope still gets one, so the uses after it resolve to
+    /// it as the author meant, instead of reporting errors against the outer symbol.
+    fn declare(&mut self, binding: NodeIndex, symbol: Symbol) {
         let name = self.tree.text(binding);
-        let scope = self
+        let (scope, outer_scopes) = self
             .scopes
-            .last()
+            .split_last()
             .expect("the top-level scope is never left");
 
-        if scope.contains_key(name) {
+        let in_this_scope = scope.contains_key(name);
+        let in_enclosing_scope =
+            !in_this_scope && outer_scopes.iter().any(|scope| scope.contains_key(name));
+
+        if in_this_scope || in_enclosing_scope {
+            let place = if in_this_scope {
+                "this scope"
+            } else {
+                "an enclosing scope"
+            };
             let help = match symbol.kind {
                 SymbolKind::Variable => "Rename this variable",
                 SymbolKind::Parameter => "Rename this parameter",
                 SymbolKind::Function => "Rename this function",
             };
-            self.tree.diagnostics.push(Diagnostic {
-                message: format!("`{name}` is already declared in this scope"),
-                span: self.tree.span(binding),
-                help: Some(help),
-            });
-            return;
+            self.report(
+                self.tree.span(binding),
+                format!("`{name}` is already declared in {place}"),
+                Some(help),
+            );
+            if in_this_scope {
+                return;
+            }
         }
 
-        let (_, outer_scopes) = self
-            .scopes
-            .split_last()
-            .expect("the top-level scope is never left");
-        symbol.shadows = outer_scopes.iter().any(|scope| scope.contains_key(name));
         let id = self.semantic.add_symbol(symbol, binding);
         self.scopes
             .last_mut()

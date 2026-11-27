@@ -16,25 +16,21 @@ fn main() {
     bump(sum);
     bump(1);
 
-    // nested functions can nest, and their names and parameters may shadow outer ones
-    fn outer(sum: Float64) -> Float64 {
-        let total = "shadowed";
-        fn inner(sum: Float64) -> Float64 {
-            return sum * 2;
+    // nested functions can nest
+    fn outer(base: Float64) -> Float64 {
+        let label = "nested";
+        fn inner(doubled: Float64) -> Float64 {
+            return doubled * 2;
         }
-        return inner(sum) + 1;
+        return inner(base) + 1;
     }
     total = outer(total);
 
-    // a nested function only takes effect after its declaration, so the first call is to the
-    // top-level `noop`, and the second to the nested one
-    noop();
-    fn noop() {}
-    noop();
-
-    // a local may shadow a top-level function, even `main`
-    let main = 1;
-    let describe = main;
+    // a nested function can call top-level functions
+    fn call_noop() {
+        noop();
+    }
+    call_noop();
 
     // any expression can be a statement
     total;

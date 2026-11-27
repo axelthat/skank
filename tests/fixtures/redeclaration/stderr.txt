@@ -11,3 +11,38 @@ error: `a` is already declared in this scope
 13 |     let a: Float64 = 3;
    |         ^
    = help: Rename this variable
+
+error: `x` is already declared in an enclosing scope
+  --> input.skank:21:15
+   |
+21 |     fn nested(x: Float64) {
+   |               ^
+   = help: Rename this parameter
+
+error: `y` is already declared in an enclosing scope
+  --> input.skank:22:13
+   |
+22 |         let y = 2;
+   |             ^
+   = help: Rename this variable
+
+error: `helper` is already declared in an enclosing scope
+  --> input.skank:23:12
+   |
+23 |         fn helper() {}
+   |            ^^^^^^
+   = help: Rename this function
+
+error: `helper` is already declared in an enclosing scope
+  --> input.skank:26:9
+   |
+26 |     let helper = 3;
+   |         ^^^^^^
+   = help: Rename this variable
+
+error: `main` is already declared in an enclosing scope
+  --> input.skank:28:9
+   |
+28 |     let main = 4;
+   |         ^^^^
+   = help: Rename this variable

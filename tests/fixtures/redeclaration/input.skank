@@ -12,3 +12,18 @@ fn main() {
     let j = 1;
     let a: Float64 = 3;
 }
+
+fn helper() {}
+
+// no name can be declared again in a nested scope
+fn enclosing(x: Float64) {
+    let y = 1;
+    fn nested(x: Float64) {
+        let y = 2;
+        fn helper() {}
+    }
+    // later uses refer to the new declaration, so `helper + 1` is not reported
+    let helper = 3;
+    let z = helper + 1;
+    let main = 4;
+}
