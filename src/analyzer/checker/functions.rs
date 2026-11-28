@@ -1,5 +1,4 @@
-use super::{Checker, FunctionContext};
-use crate::analyzer::completes_normally;
+use super::{BlockValue, Checker, FunctionContext, Usage};
 use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{CallExpression, FunctionDeclaration, Node, NodeIndex, ReturnStatement};
 
@@ -23,8 +22,10 @@ impl Checker<'_, '_> {
         }
     }
 
-    /// Computes the type of every parameter and checks every statement of the function. A
-    /// function with a return type must return a value on every path, see [`completes_normally`].
+    /// Computes the type of every parameter and checks the body of the function. A function
+    /// with a return type must return a value on every path, with a `return` or as the tail of
+    /// its body, whose value it returns, see [`Checker::check_block`]. The body of a function
+    /// without one must not end with a value.
     ///
     /// A method's `self` has the type of the struct of its `impl` block.
     pub(super) fn check_function_body(&mut self, declaration: FunctionDeclaration) {
@@ -53,25 +54,42 @@ impl Checker<'_, '_> {
             name: declaration.name,
             return_type,
         });
+        let usage = match return_type {
+            Type::Void => Usage::Discarded,
+            _ => Usage::Value,
+        };
+        let value = self.check_block(declaration.body, usage);
+        self.functions.pop();
+
         let Node::BlockStatement(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        self.check_statements(body.body);
-        self.functions.pop();
-
-        if return_type == Type::Void {
-            return;
-        }
-        if completes_normally(self.tree, declaration.body) {
-            let name = self.tree.text(declaration.name);
-            self.report(
-                self.tree.span(declaration.return_type),
-                format!(
-                    "Function `{name}` must return a value of type `{}`",
-                    self.type_name(return_type)
-                ),
-                Some("Add a `return` statement"),
-            );
+        let name = self.tree.text(declaration.name);
+        match (usage, value) {
+            (Usage::Discarded, BlockValue::Value(tail_type)) if tail_type != Type::Error => {
+                self.report(
+                    self.tree.span(body.tail),
+                    format!("Function `{name}` does not return a value"),
+                    Some(
+                        "Add `;` after the expression, or add a return type, such as \
+                         `-> Float64`",
+                    ),
+                );
+            }
+            (Usage::Value, BlockValue::Value(tail_type)) => {
+                self.check_assignable(tail_type, return_type, body.tail);
+            }
+            (Usage::Value, BlockValue::NoValue) => {
+                self.report(
+                    self.tree.span(declaration.return_type),
+                    format!(
+                        "Function `{name}` must return a value of type `{}`",
+                        self.type_name(return_type)
+                    ),
+                    Some("Add a `return` statement, or end the body with a value"),
+                );
+            }
+            _ => {}
         }
     }
 
@@ -107,8 +125,13 @@ impl Checker<'_, '_> {
         }
 
         if function.return_type == Type::Void {
-            // Any type is accepted here, so a void call is not reported a second time.
-            self.check_expression(statement.argument);
+            // Any type is accepted here, so a void call is not reported a second time. An `if`
+            // is checked as a value, since it is in a place where it may produce one.
+            if let Node::IfExpression(_) = *self.tree.node(statement.argument) {
+                self.check_if_expression(statement.argument, Usage::Value);
+            } else {
+                self.check_expression(statement.argument);
+            }
             self.report(
                 self.tree.span(statement.argument),
                 format!("Function `{name}` does not return a value"),
@@ -117,7 +140,7 @@ impl Checker<'_, '_> {
             return;
         }
 
-        let argument_type = self.check_value(statement.argument);
+        let argument_type = self.check_produced_value(statement.argument);
         self.check_assignable(argument_type, function.return_type, statement.argument);
     }
 

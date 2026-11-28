@@ -1,13 +1,13 @@
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    DoWhileStatement, FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex,
+    DoWhileStatement, FunctionDeclaration, IfExpression, MemberExpression, Node, NodeIndex,
     ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
     VariableDeclaration, WhileStatement,
 };
 use crate::keyword::RESERVED_WORD;
 
-use super::INDENT;
+use super::{Destination, INDENT};
 
 /// Generates a TypeScript module: every function and struct, followed by a call to `main`. A
 /// struct is a class, whose generated `skankCopy` and `skankEquals` methods give it the value
@@ -75,7 +75,7 @@ impl TypeScript<'_, '_> {
             self.output.push_str(" = ");
             self.emit_parameters(declaration);
             self.output.push_str(" => ");
-            self.emit_block(declaration.body, None);
+            self.emit_block_into(declaration.body, Destination::of_body(declaration), None);
             self.output.push(';');
             return;
         }
@@ -83,7 +83,7 @@ impl TypeScript<'_, '_> {
         self.emit_name(declaration.name);
         self.emit_parameters(declaration);
         self.output.push(' ');
-        self.emit_block(declaration.body, None);
+        self.emit_block_into(declaration.body, Destination::of_body(declaration), None);
     }
 
     /// Emits the parameter list of a function, without `self`, followed by its return type.
@@ -251,16 +251,32 @@ impl TypeScript<'_, '_> {
         };
         self.in_method = true;
         let prologue = copies_self.then_some("const skankReceiver = this.skankCopy();");
-        self.emit_block(declaration.body, prologue);
+        self.emit_block_into(
+            declaration.body,
+            Destination::of_body(declaration),
+            prologue,
+        );
         (self.receiver, self.in_method) = saved;
+    }
+
+    /// Emits the braces of a block whose value is discarded, see
+    /// [`TypeScript::emit_block_into`].
+    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
+        self.emit_block_into(body, Destination::Discard, prologue);
     }
 
     /// Emits the braces of a block, a function body or a branch of an `if`, around the
     /// statements that can run, see [`super::reachable_statements`], after the `prologue` line,
-    /// if any.
-    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
+    /// if any, and followed by its tail, if it can run, whose value goes to `destination`.
+    fn emit_block_into(
+        &mut self,
+        body: NodeIndex,
+        destination: Destination,
+        prologue: Option<&str>,
+    ) {
         let statements = super::reachable_statements(self.tree, body);
-        if statements.is_empty() && prologue.is_none() {
+        let tail = super::block_tail(self.tree, body);
+        if statements.is_empty() && tail.is_none() && prologue.is_none() {
             self.output.push_str("{}");
             return;
         }
@@ -274,9 +290,42 @@ impl TypeScript<'_, '_> {
         for &statement in statements {
             self.emit_statement(statement);
         }
+        if let Some(tail) = tail {
+            self.emit_tail(tail, destination);
+        }
         self.depth -= 1;
         self.emit_indent();
         self.output.push('}');
+    }
+
+    /// Emits the tail of a block on lines of its own, sending its value to `destination`.
+    fn emit_tail(&mut self, tail: NodeIndex, destination: Destination) {
+        self.emit_indent();
+        if let Node::IfExpression(expression) = *self.tree.node(tail) {
+            self.emit_if(expression, destination);
+            self.output.push('\n');
+            return;
+        }
+        match destination {
+            Destination::Discard => self.emit_expression(tail),
+            Destination::Return => {
+                self.output.push_str("return ");
+                self.emit_value(tail);
+            }
+            Destination::Assign { target, operator } => {
+                self.emit_assignment_expression(AssignmentExpression {
+                    target,
+                    operator,
+                    value: tail,
+                });
+            }
+            Destination::Initialize(binding) => {
+                self.emit_name(binding);
+                self.output.push_str(" = ");
+                self.emit_value(tail);
+            }
+        }
+        self.output.push_str(";\n");
     }
 
     fn emit_indent(&mut self) {
@@ -295,14 +344,9 @@ impl TypeScript<'_, '_> {
                 self.output.push('\n');
             }
             Node::ExpressionStatement(statement) => {
-                self.emit_expression(statement.expression);
-                self.output.push_str(";\n");
+                self.emit_expression_statement(statement.expression);
             }
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
-            Node::IfStatement(statement) => {
-                self.emit_if_statement(statement);
-                self.output.push('\n');
-            }
             Node::WhileStatement(_) | Node::DoWhileStatement(_) => self.emit_loop(node),
             Node::LabeledStatement(statement) => {
                 self.emit_name(statement.label);
@@ -341,16 +385,54 @@ impl TypeScript<'_, '_> {
             | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
+            | Node::ParenthesizedExpression(_)
+            | Node::IfExpression(_) => unreachable!("not a statement: {node:?}"),
         }
     }
 
+    /// Emits the expression of an expression statement, through the end of its line. An `if`
+    /// is emitted as a statement, and so is an assignment of the value of an `if`, which
+    /// assigns in each branch, see [`Destination`].
+    fn emit_expression_statement(&mut self, expression: NodeIndex) {
+        match *self.tree.node(expression) {
+            Node::IfExpression(statement) => self.emit_if(statement, Destination::Discard),
+            Node::AssignmentExpression(assignment) => match *self.tree.node(assignment.value) {
+                Node::IfExpression(value) => {
+                    let destination = Destination::Assign {
+                        target: assignment.target,
+                        operator: assignment.operator,
+                    };
+                    self.emit_if(value, destination);
+                }
+                _ => {
+                    self.emit_assignment_expression(assignment);
+                    self.output.push(';');
+                }
+            },
+            _ => {
+                self.emit_expression(expression);
+                self.output.push(';');
+            }
+        }
+        self.output.push('\n');
+    }
+
+    /// Emits a variable declaration, through the end of its line.
+    ///
+    /// A variable initialized by an `if` is declared without a value, and each branch of the
+    /// `if` after it initializes it, see [`Destination`]. It is a `let` even when it is not
+    /// mutable, because a `const` must be declared with its value.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
-        self.output.push_str(if declaration.mutable {
-            "let "
-        } else {
-            "const "
-        });
+        let init = match *self.tree.node(declaration.init) {
+            Node::IfExpression(init) => Some(init),
+            _ => None,
+        };
+        self.output
+            .push_str(if declaration.mutable || init.is_some() {
+                "let "
+            } else {
+                "const "
+            });
         self.emit_name(declaration.binding);
         // Every declaration states its type, even when skank infers it. A `const` without one
         // would take the literal type of a literal initializer, such as `1`, and TypeScript
@@ -359,24 +441,32 @@ impl TypeScript<'_, '_> {
         let symbol = self.semantic.node_symbol(declaration.binding);
         self.output.push_str(": ");
         self.emit_value_type(self.semantic.symbol_type(symbol));
-        self.output.push_str(" = ");
-        self.emit_value(declaration.init);
+        let Some(init) = init else {
+            self.output.push_str(" = ");
+            self.emit_value(declaration.init);
+            self.output.push_str(";\n");
+            return;
+        };
         self.output.push_str(";\n");
+        self.emit_indent();
+        self.emit_if(init, Destination::Initialize(declaration.binding));
+        self.output.push('\n');
     }
 
-    /// Emits an `if`, without a line break after its last brace.
-    fn emit_if_statement(&mut self, statement: IfStatement) {
+    /// Emits an `if`, without a line break after its last brace, sending the value of each
+    /// branch to `destination`.
+    fn emit_if(&mut self, expression: IfExpression, destination: Destination) {
         self.output.push_str("if (");
-        self.emit_expression(statement.test);
+        self.emit_expression(expression.test);
         self.output.push_str(") ");
-        self.emit_block(statement.consequent, None);
-        if statement.alternate.is_null() {
+        self.emit_block_into(expression.consequent, destination, None);
+        if expression.alternate.is_null() {
             return;
         }
         self.output.push_str(" else ");
-        match *self.tree.node(statement.alternate) {
-            Node::IfStatement(alternate) => self.emit_if_statement(alternate),
-            _ => self.emit_block(statement.alternate, None),
+        match *self.tree.node(expression.alternate) {
+            Node::IfExpression(alternate) => self.emit_if(alternate, destination),
+            _ => self.emit_block_into(expression.alternate, destination, None),
         }
     }
 
@@ -421,7 +511,16 @@ impl TypeScript<'_, '_> {
         self.output.push(')');
     }
 
+    /// Emits a `return`, through the end of its line. One that returns the value of an `if`
+    /// returns in each branch, see [`Destination`].
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
+        if !statement.argument.is_null()
+            && let Node::IfExpression(argument) = *self.tree.node(statement.argument)
+        {
+            self.emit_if(argument, Destination::Return);
+            self.output.push('\n');
+            return;
+        }
         self.output.push_str("return");
         if !statement.argument.is_null() {
             self.output.push(' ');
@@ -548,7 +647,7 @@ impl TypeScript<'_, '_> {
             | Node::VariableDeclaration(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
+            | Node::IfExpression(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)
@@ -621,13 +720,14 @@ impl TypeScript<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.emit_expression(expression.expression)
             }
+            // An `if` is emitted as a statement, see Destination.
+            Node::IfExpression(_) => unreachable!("an `if` is not emitted as an expression"),
             Node::Program(_)
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)

@@ -1,20 +1,30 @@
 use super::{Context, Parser};
 use crate::ast::{
     BlockStatement, BreakStatement, ContinueStatement, DoWhileStatement, ExpressionStatement,
-    IfStatement, LabeledStatement, Node, NodeIndex, ReturnStatement, WhileStatement,
+    LabeledStatement, Node, NodeIndex, ReturnStatement, WhileStatement,
 };
 use crate::token::{Span, TokenKind};
 
+/// An item of a block: a statement, or the tail that ends the block, see
+/// [`BlockStatement::tail`].
+#[derive(Clone, Copy, Debug)]
+pub(super) enum BlockItem {
+    Statement(NodeIndex),
+    Tail(NodeIndex),
+}
+
 impl Parser<'_> {
-    pub(super) fn parse_statement(&mut self) -> Option<NodeIndex> {
+    /// Parses an item of a block. An expression is the block's tail when the `}` of the block
+    /// follows it instead of a `;`, and so is an `if` that the `}` follows.
+    pub(super) fn parse_statement(&mut self) -> Option<BlockItem> {
         if self.current_token.kind == TokenKind::Identifier && self.is_at_label() {
             return self.parse_labeled_statement();
         }
-        match self.current_token.kind {
+        let statement = match self.current_token.kind {
             TokenKind::Let => self.parse_variable_declaration(),
             TokenKind::Fn => self.parse_function_declaration(),
             TokenKind::Return => self.parse_return_statement(),
-            TokenKind::If => self.parse_if_statement(),
+            TokenKind::If => return self.parse_if_item(),
             TokenKind::While => self.parse_while_statement(),
             TokenKind::Do => self.parse_do_while_statement(),
             TokenKind::Break | TokenKind::Continue => self.parse_jump_statement(),
@@ -27,8 +37,25 @@ impl Parser<'_> {
                 None
             }
             TokenKind::Struct | TokenKind::Impl => self.parse_nested_type_declaration(),
-            _ => self.parse_expression_statement(),
+            _ => return self.parse_expression_statement(),
+        };
+        statement.map(BlockItem::Statement)
+    }
+
+    /// Parses an `if` in statement position, which takes no `;`. It is parsed on its own
+    /// rather than as the start of an expression, as in Rust, so no operator after its last
+    /// block continues it: `if a { ... } -b;` is an `if` and then `-b;`.
+    fn parse_if_item(&mut self) -> Option<BlockItem> {
+        let expression = self.parse_if_expression()?;
+        if self.current_token.kind == TokenKind::RightBrace {
+            return Some(BlockItem::Tail(expression));
         }
+        let statement = ExpressionStatement { expression };
+        let span = self.tree.span(expression);
+        let statement = self
+            .tree
+            .add_node(Node::ExpressionStatement(statement), span);
+        Some(BlockItem::Statement(statement))
     }
 
     /// Parses a `struct` or `impl` declaration in a function body, which is reported because
@@ -54,19 +81,23 @@ impl Parser<'_> {
         }
     }
 
-    /// Parses `expression;`, which includes assignments such as `a += 1;`.
-    fn parse_expression_statement(&mut self) -> Option<NodeIndex> {
+    /// Parses `expression;`, which includes assignments such as `a += 1;`, or the expression
+    /// that is the tail of the block, which the `}` of the block follows instead of a `;`.
+    fn parse_expression_statement(&mut self) -> Option<BlockItem> {
         let expression = self.parse_expression()?;
+        if self.current_token.kind == TokenKind::RightBrace {
+            return Some(BlockItem::Tail(expression));
+        }
         let semicolon = self.expect(TokenKind::Semicolon, "`;` after the expression", None)?;
         let span = Span {
             start: self.tree.span(expression).start,
             end: semicolon.span.end,
         };
         let statement = ExpressionStatement { expression };
-        Some(
-            self.tree
-                .add_node(Node::ExpressionStatement(statement), span),
-        )
+        let statement = self
+            .tree
+            .add_node(Node::ExpressionStatement(statement), span);
+        Some(BlockItem::Statement(statement))
     }
 
     /// Parses `return [argument];`.
@@ -98,53 +129,6 @@ impl Parser<'_> {
         Some(self.tree.add_node(Node::ReturnStatement(statement), span))
     }
 
-    /// Parses `if test { ... } [else if test { ... }]* [else { ... }]`. An `else if` is an
-    /// `if` statement nested as the alternate of the one before it.
-    fn parse_if_statement(&mut self) -> Option<NodeIndex> {
-        debug_assert_eq!(self.current_token.kind, TokenKind::If);
-        let start = self.current_token.span.start;
-        self.advance()?;
-
-        // A `{` after a name in the test starts the consequent, not a struct literal.
-        let context = self.context.with(Context::NO_STRUCT_LITERAL);
-        let test = self.with_context(context, Self::parse_expression)?;
-
-        if self.current_token.kind != TokenKind::LeftBrace {
-            self.report_expected(
-                "`{` after the `if` condition",
-                Some("The body of an `if` must be in braces, such as `if a > 0 { ... }`"),
-            );
-            return None;
-        }
-        let consequent = self.parse_block_statement("`}` to close the block")?;
-        let mut end = self.tree.span(consequent).end;
-
-        let mut alternate = NodeIndex::NULL;
-        if self.current_token.kind == TokenKind::Else {
-            self.advance()?;
-            alternate = match self.current_token.kind {
-                TokenKind::If => self.parse_if_statement()?,
-                TokenKind::LeftBrace => self.parse_block_statement("`}` to close the block")?,
-                _ => {
-                    self.report_expected(
-                        "`{` or `if` after `else`",
-                        Some("The body of an `else` must be in braces, such as `else { ... }`"),
-                    );
-                    return None;
-                }
-            };
-            end = self.tree.span(alternate).end;
-        }
-
-        let span = Span { start, end };
-        let statement = IfStatement {
-            test,
-            consequent,
-            alternate,
-        };
-        Some(self.tree.add_node(Node::IfStatement(statement), span))
-    }
-
     /// Whether the identifier that is the current token is a label, that is, a `:` follows it.
     /// No expression starts that way. The lexer is rewound after scanning ahead, as in
     /// [`Parser::is_at_struct_fields`].
@@ -158,7 +142,7 @@ impl Parser<'_> {
 
     /// Parses `label: loop`. A label on any other statement is reported, and the statement is
     /// still parsed, without its label, so that parsing resumes after it.
-    fn parse_labeled_statement(&mut self) -> Option<NodeIndex> {
+    fn parse_labeled_statement(&mut self) -> Option<BlockItem> {
         debug_assert_eq!(self.current_token.kind, TokenKind::Identifier);
         let token = self.current_token;
         self.advance()?;
@@ -184,7 +168,8 @@ impl Parser<'_> {
             end: self.tree.span(body).end,
         };
         let statement = LabeledStatement { label, body };
-        Some(self.tree.add_node(Node::LabeledStatement(statement), span))
+        let statement = self.tree.add_node(Node::LabeledStatement(statement), span);
+        Some(BlockItem::Statement(statement))
     }
 
     /// Parses `break [label];` or `continue [label];`. Whether it is in a loop, and whether
@@ -291,9 +276,8 @@ impl Parser<'_> {
         Some(self.tree.add_node(Node::DoWhileStatement(statement), span))
     }
 
-    /// Parses `{ statements }`, a function body or the block of an `if`, `else`, `while` or
-    /// `do`, with the
-    /// `{` as the current token. `closing` is what is expected when the file ends before the
+    /// Parses `{ statements [tail] }`, a function body or the block of an `if`, `else`,
+    /// `while` or `do`, with the `{` as the current token. `closing` is what is expected when the file ends before the
     /// `}`, such as "`}` to close the function body". A failed statement is reported and
     /// skipped, see [`Parser::recover`], so one mistake does not hide the rest of the block.
     pub(super) fn parse_block_statement(&mut self, closing: &str) -> Option<NodeIndex> {
@@ -301,13 +285,17 @@ impl Parser<'_> {
         let start = self.current_token.span.start;
         self.advance()?;
 
+        let mut tail = NodeIndex::NULL;
         let body = self.with_scratch(|parser| {
             while !matches!(
                 parser.current_token.kind,
                 TokenKind::RightBrace | TokenKind::Eof
             ) {
                 match parser.parse_statement() {
-                    Some(statement) => parser.scratch.push(statement),
+                    Some(BlockItem::Statement(statement)) => parser.scratch.push(statement),
+                    // A tail is only parsed with the `}` as the current token, which ends the
+                    // loop.
+                    Some(BlockItem::Tail(expression)) => tail = expression,
                     None => parser.recover(Some(TokenKind::RightBrace)),
                 }
             }
@@ -322,7 +310,7 @@ impl Parser<'_> {
         let span = Span { start, end };
         Some(
             self.tree
-                .add_node(Node::BlockStatement(BlockStatement { body }), span),
+                .add_node(Node::BlockStatement(BlockStatement { body, tail }), span),
         )
     }
 }

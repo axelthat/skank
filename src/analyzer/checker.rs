@@ -25,6 +25,31 @@ pub(super) struct Checker<'a, 'source> {
     reachable: bool,
 }
 
+/// What the value of a block, or of an `if`, is used for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Usage {
+    /// The value is not used, as for the body of a loop or an `if` statement, so the block
+    /// must not produce one.
+    Discarded,
+    /// The value is used, as for the body of a function with a return type, or the initializer
+    /// of a variable.
+    Value,
+}
+
+/// What a block, or an `if`, produces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlockValue {
+    /// A value of the given type, which is [`Type::Error`] when a mistake in it has been
+    /// reported.
+    Value(Type),
+    /// No value, as when the block has no tail and can end without jumping.
+    NoValue,
+    /// Nothing, because every path through it jumps, see
+    /// [`completes_normally`](crate::analyzer::completes_normally), so it fits wherever a value
+    /// is expected.
+    Diverges,
+}
+
 /// A function whose body is being checked.
 #[derive(Clone, Copy, Debug)]
 struct FunctionContext {

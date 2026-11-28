@@ -29,8 +29,8 @@ impl Binder<'_, '_> {
         self.bind_function_body(declaration);
     }
 
-    /// Binds the types, the parameters and the statements of a function, the parameters and
-    /// statements in one new scope. A method's `self` is a parameter too.
+    /// Binds the types, the parameters and the body of a function, the parameters and the
+    /// body in one new scope. A method's `self` is a parameter too.
     pub(super) fn bind_function_body(&mut self, declaration: FunctionDeclaration) {
         let Node::FormalParameters(params) = *self.tree.node(declaration.params) else {
             unreachable!("a function has a parameter list");
@@ -67,10 +67,10 @@ impl Binder<'_, '_> {
         let Node::BlockStatement(body) = *self.tree.node(declaration.body) else {
             unreachable!("a function has a body");
         };
-        // The body's statements are in the scope of the parameters. No loop encloses them,
-        // since a jump cannot leave a function.
+        // The body's statements and tail are in the scope of the parameters. No loop encloses
+        // them, since a jump cannot leave a function.
         let loops = std::mem::take(&mut self.loops);
-        self.bind_statements(body.body);
+        self.bind_block_contents(body);
         self.loops = loops;
 
         self.scopes.pop();

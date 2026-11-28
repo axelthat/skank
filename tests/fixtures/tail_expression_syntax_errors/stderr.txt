@@ -1,0 +1,57 @@
+error: Expected `;` after the return statement, but found `}`
+ --> input.skank:6:1
+  |
+6 | }
+  | ^
+
+error: Expected `;` after the break statement, but found `}`
+  --> input.skank:12:5
+   |
+12 |     }
+   |     ^
+
+error: Expected `;` after the expression, but found `nothing`
+  --> input.skank:15:5
+   |
+15 |     nothing();
+   |     ^^^^^^^
+
+error: Expected an expression, but found `+`
+  --> input.skank:17:31
+   |
+17 |     if a > 0 { 1 } else { 2 } + 1;
+   |                               ^
+
+error: Expected `;` after the variable declaration, but found `let`
+  --> input.skank:20:5
+   |
+20 |     let c = 1;
+   |     ^^^
+
+error: Expected `{` after the `if` condition, but found `1`
+  --> input.skank:22:22
+   |
+22 |     let d = if a > 0 1 else 2;
+   |                      ^
+   = help: The body of an `if` must be in braces, such as `if a > 0 { ... }`
+
+error: Expected `{` or `if` after `else`, but found `2`
+  --> input.skank:23:33
+   |
+23 |     let e = if a > 0 { 1 } else 2;
+   |                                 ^
+   = help: The body of an `else` must be in braces, such as `else { ... }`
+
+error: The value of this expression is not used
+  --> input.skank:17:16
+   |
+17 |     if a > 0 { 1 } else { 2 } + 1;
+   |                ^
+   = help: Add `;` after the expression
+
+error: The value of this expression is not used
+  --> input.skank:17:27
+   |
+17 |     if a > 0 { 1 } else { 2 } + 1;
+   |                           ^
+   = help: Add `;` after the expression

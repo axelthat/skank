@@ -3,7 +3,7 @@ mod swift;
 mod typescript;
 
 use crate::analyzer::{Semantic, StructId, SymbolKind, Type, completes_normally};
-use crate::ast::{FunctionDeclaration, Node, NodeIndex, SelfParameter, Tree};
+use crate::ast::{AssignmentOperator, FunctionDeclaration, Node, NodeIndex, SelfParameter, Tree};
 
 /// A language that skank compiles to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +80,57 @@ fn reachable_statements<'a>(tree: &'a Tree<'_>, block: NodeIndex) -> &'a [NodeIn
         .position(|&statement| !completes_normally(tree, statement))
         .map_or(statements.len(), |position| position + 1);
     &statements[..end]
+}
+
+/// The tail of the block at `block`, see [`BlockStatement::tail`](crate::ast::BlockStatement),
+/// when it can run, which it cannot after a statement that cannot end without jumping, see
+/// [`reachable_statements`].
+fn block_tail(tree: &Tree<'_>, block: NodeIndex) -> Option<NodeIndex> {
+    let Node::BlockStatement(block) = *tree.node(block) else {
+        unreachable!("not a block: {block:?}");
+    };
+    if block.tail.is_null() {
+        return None;
+    }
+    let completes = tree
+        .children(block.body)
+        .iter()
+        .all(|&statement| completes_normally(tree, statement));
+    completes.then_some(block.tail)
+}
+
+/// Where the value of a block, or of an `if`, goes, which is what the tail of each branch does
+/// with its value.
+///
+/// Swift and TypeScript cannot produce a value from an `if` whose branches hold statements, so
+/// every target lowers an `if` that produces a value by sending the value of each branch to
+/// where the `if`'s value goes: `let a = if c { x } else { y };` becomes a declaration without
+/// a value, followed by an `if` that assigns `x` or `y` to `a`. This also keeps a `return`,
+/// `break` or `continue` in a branch meaning what it does in skank. The analyzer accepts an
+/// `if` that produces a value only where it can be lowered this way.
+#[derive(Clone, Copy, Debug)]
+enum Destination {
+    /// The value, if any, is discarded, as for the body of a loop or an `if` statement.
+    Discard,
+    /// The value is returned, as from the body of a function with a return type.
+    Return,
+    /// The value is assigned to `target` with `operator`, as in `a += if c { 1 } else { 2 };`.
+    Assign {
+        target: NodeIndex,
+        operator: AssignmentOperator,
+    },
+    /// The value initializes the variable that the `BindingIdentifier` at the index declares.
+    Initialize(NodeIndex),
+}
+
+impl Destination {
+    /// Where the value of the body of the function goes.
+    fn of_body(declaration: FunctionDeclaration) -> Destination {
+        match declaration.return_type.is_null() {
+            true => Destination::Discard,
+            false => Destination::Return,
+        }
+    }
 }
 
 /// The parameters of the function whose parameter list is at `params`.

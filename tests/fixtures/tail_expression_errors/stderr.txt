@@ -1,0 +1,181 @@
+error: An `if` without an `else` cannot produce a value
+ --> input.skank:9:5
+  |
+9 |     if a > 0 { 1 }
+  |     ^^^^^^^^^^^^^^
+  = help: Add an `else` branch
+
+error: An `if` without an `else` cannot produce a value
+  --> input.skank:13:25
+   |
+13 |     if a > 0 { 1 } else if a < 0 { -1 }
+   |                         ^^^^^^^^^^^^^^^
+   = help: Add an `else` branch
+
+error: The branches of an `if` must produce values of the same type, but found types `Float64` and `String`
+  --> input.skank:18:27
+   |
+18 |     if a > 0 { 1 } else { "one" }
+   |                           ^^^^^
+
+error: The branches of an `if` must produce values of the same type, but found types `Float64` and `String`
+  --> input.skank:22:36
+   |
+22 |     if a > 0 { 1 } else if a < 0 { "minus" } else { 0 }
+   |                                    ^^^^^^^
+
+error: This block must end with a value, because the `if` it belongs to produces one
+  --> input.skank:27:25
+   |
+27 |     if a > 0 { 1 } else { a; }
+   |                         ^^^^^^
+   = help: End the block with an expression, without `;`
+
+error: Type `String` is not assignable to type `Float64`
+  --> input.skank:32:5
+   |
+32 |     "a"
+   |     ^^^
+
+error: Type `Float64` is not assignable to type `String`
+  --> input.skank:36:5
+   |
+36 |     if a > 0 { 1 } else { 2 }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `nothing` does not return a value
+  --> input.skank:41:5
+   |
+41 |     nothing()
+   |     ^^^^^^^^^
+
+error: Function `valueInVoid` does not return a value
+  --> input.skank:46:5
+   |
+46 |     1 + 2
+   |     ^^^^^
+   = help: Add `;` after the expression, or add a return type, such as `-> Float64`
+
+error: Function `returnsInOneBranch` must return a value of type `Float64`
+  --> input.skank:50:38
+   |
+50 | fn returnsInOneBranch(a: Float64) -> Float64 {
+   |                                      ^^^^^^^
+   = help: Add a `return` statement, or end the body with a value
+
+error: Function `returnIfInVoid` does not return a value
+  --> input.skank:57:12
+   |
+57 |     return if a > 0 { 1 } else { 2 };
+   |            ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Remove the value, or add a return type, such as `-> Float64`
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:64:25
+   |
+64 |     let call = identity(if b > 0 { 1 } else { 2 });
+   |                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:65:23
+   |
+65 |     let operand = 1 + if b > 0 { 1 } else { 2 };
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:66:26
+   |
+66 |     let parenthesized = (if b > 0 { 1 } else { 2 });
+   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:67:27
+   |
+67 |     let interpolated = "\(if b > 0 { 1 } else { 2 })";
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:68:28
+   |
+68 |     let field = Point { x: if b > 0 { 1 } else { 2 } };
+   |                            ^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:69:8
+   |
+69 |     if if b > 0 { true } else { false } {}
+   |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: An `if` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:70:11
+   |
+70 |     while if b > 0 { true } else { false } {}
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `if` to a variable first
+
+error: The value of this expression is not used
+  --> input.skank:73:19
+   |
+73 |     while b > 2 { b }
+   |                   ^
+   = help: Add `;` after the expression
+
+error: The value of this expression is not used
+  --> input.skank:74:10
+   |
+74 |     do { b } while b > 2;
+   |          ^
+   = help: Add `;` after the expression
+
+error: The value of this expression is not used
+  --> input.skank:75:16
+   |
+75 |     if b > 0 { 1 } else { 2 }
+   |                ^
+   = help: Add `;` after the expression
+
+error: The value of this expression is not used
+  --> input.skank:75:27
+   |
+75 |     if b > 0 { 1 } else { 2 }
+   |                           ^
+   = help: Add `;` after the expression
+
+error: The value of this expression is not used
+  --> input.skank:76:35
+   |
+76 |     if b > 0 { nothing() } else { b }
+   |                                   ^
+   = help: Add `;` after the expression
+
+error: No branch of this `if` produces a value
+  --> input.skank:79:17
+   |
+79 |     let jumps = if b > 0 { return; } else { return; };
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Use the `if` as a statement of its own
+
+error: An `if` without an `else` cannot produce a value
+  --> input.skank:80:19
+   |
+80 |     let missing = if b > 0 { 1 };
+   |                   ^^^^^^^^^^^^^^
+   = help: Add an `else` branch
+
+error: The branches of an `if` must produce values of the same type, but found types `Float64` and `String`
+  --> input.skank:82:38
+   |
+82 |     assigned = if b > 0 { 1 } else { "two" };
+   |                                      ^^^^^
+
+error: Operator `+=` cannot be applied to types `Float64` and `Bool`
+  --> input.skank:83:5
+   |
+83 |     assigned += if b > 0 { true } else { false };
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

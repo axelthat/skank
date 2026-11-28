@@ -1,6 +1,6 @@
 use super::Binder;
 use crate::analyzer::completes_normally;
-use crate::ast::{IfStatement, IndexRange, LabeledStatement, Node, NodeIndex};
+use crate::ast::{BlockStatement, IfExpression, LabeledStatement, Node, NodeIndex};
 use crate::token::Span;
 
 impl<'source> Binder<'_, 'source> {
@@ -21,7 +21,6 @@ impl<'source> Binder<'_, 'source> {
                     self.bind_expression(statement.argument);
                 }
             }
-            Node::IfStatement(statement) => self.bind_if_statement(statement),
             Node::WhileStatement(_) | Node::DoWhileStatement(_) => self.bind_loop(node, None),
             Node::LabeledStatement(statement) => self.bind_labeled_statement(statement),
             Node::BreakStatement(statement) => self.bind_jump(node, statement.label, "break"),
@@ -56,36 +55,41 @@ impl<'source> Binder<'_, 'source> {
             | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
+            | Node::ParenthesizedExpression(_)
+            | Node::IfExpression(_) => unreachable!("not a statement: {node:?}"),
         }
     }
 
-    /// Binds the statements of a body in the current scope. The statements after one that
-    /// cannot end without jumping, see [`completes_normally`], are still bound, so their errors are reported,
-    /// but they cannot run. The body starts as reachable as the statement it belongs to is.
-    pub(super) fn bind_statements(&mut self, body: IndexRange) {
+    /// Binds the statements and the tail of a block in the current scope. The statements and
+    /// tail after a statement that cannot end without jumping, see [`completes_normally`], are
+    /// still bound, so their errors are reported, but they cannot run. The block starts as
+    /// reachable as the statement it belongs to is.
+    pub(super) fn bind_block_contents(&mut self, block: BlockStatement) {
         let reachable = self.reachable;
         // Children are read by position because reporting mutates the tree.
-        for position in 0..body.len {
-            let statement = self.tree.children(body)[position as usize];
+        for position in 0..block.body.len {
+            let statement = self.tree.children(block.body)[position as usize];
             self.bind_statement(statement);
             if !completes_normally(self.tree, statement) {
                 self.reachable = false;
             }
         }
+        if !block.tail.is_null() {
+            self.bind_expression(block.tail);
+        }
         self.reachable = reachable;
     }
 
     /// Binds the test and the branches of an `if`, each branch in a scope of its own.
-    fn bind_if_statement(&mut self, statement: IfStatement) {
-        self.bind_expression(statement.test);
-        self.bind_block_statement(statement.consequent);
-        if statement.alternate.is_null() {
+    pub(super) fn bind_if_expression(&mut self, expression: IfExpression) {
+        self.bind_expression(expression.test);
+        self.bind_block_statement(expression.consequent);
+        if expression.alternate.is_null() {
             return;
         }
-        match *self.tree.node(statement.alternate) {
-            Node::IfStatement(alternate) => self.bind_if_statement(alternate),
-            _ => self.bind_block_statement(statement.alternate),
+        match *self.tree.node(expression.alternate) {
+            Node::IfExpression(alternate) => self.bind_if_expression(alternate),
+            _ => self.bind_block_statement(expression.alternate),
         }
     }
 
@@ -158,14 +162,14 @@ impl<'source> Binder<'_, 'source> {
         }
     }
 
-    /// Binds the statements of the block at `node` in a new scope, so the names declared in
-    /// it are gone after it.
+    /// Binds the statements and the tail of the block at `node` in a new scope, so the names
+    /// declared in it are gone after it.
     fn bind_block_statement(&mut self, node: NodeIndex) {
         let Node::BlockStatement(block) = *self.tree.node(node) else {
             unreachable!("not a block: {node:?}");
         };
         self.scopes.push(Default::default());
-        self.bind_statements(block.body);
+        self.bind_block_contents(block);
         self.scopes.pop();
     }
 }

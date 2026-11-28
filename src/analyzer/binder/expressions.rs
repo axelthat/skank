@@ -45,6 +45,7 @@ impl Binder<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.bind_expression(expression.expression);
             }
+            Node::IfExpression(expression) => self.bind_if_expression(expression),
             Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
@@ -71,7 +72,6 @@ impl Binder<'_, '_> {
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)

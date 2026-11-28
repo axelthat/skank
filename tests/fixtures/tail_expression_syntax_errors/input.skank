@@ -1,0 +1,24 @@
+fn nothing() {}
+
+// a `return`, `break` or `continue` needs its `;` even at the end of a block
+fn returnWithoutSemicolon(a: Float64) {
+    return a
+}
+
+fn main() {
+    let a = 1;
+    while a > 0 {
+        break
+    }
+    // only the last expression of a block can go without a `;`
+    a + 1
+    nothing();
+    // an `if` statement is not continued by an operator after its last block
+    if a > 0 { 1 } else { 2 } + 1;
+    // the value of an `if` needs the `;` of its declaration
+    let b = if a > 0 { 1 } else { 2 }
+    let c = 1;
+    // the branches of an `if` that produces a value must be in braces
+    let d = if a > 0 1 else 2;
+    let e = if a > 0 { 1 } else 2;
+}

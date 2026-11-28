@@ -1,8 +1,8 @@
-use super::Checker;
+use super::{Checker, Usage};
 use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{
-    BinaryExpression, BinaryOperator, Node, NodeIndex, StringInterpolation, UnaryExpression,
-    UnaryOperator,
+    BinaryExpression, BinaryOperator, IfExpression, Node, NodeIndex, StringInterpolation,
+    UnaryExpression, UnaryOperator,
 };
 
 impl Checker<'_, '_> {
@@ -28,6 +28,7 @@ impl Checker<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.check_expression(expression.expression)
             }
+            Node::IfExpression(expression) => self.check_misplaced_if(node, expression),
             Node::Program(_)
             | Node::StructDeclaration(_)
             | Node::FieldDeclaration(_)
@@ -42,7 +43,6 @@ impl Checker<'_, '_> {
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)
@@ -58,6 +58,21 @@ impl Checker<'_, '_> {
         };
         self.semantic.set_node_type(node, expression_type);
         expression_type
+    }
+
+    /// Reports the `if` at `node`, which is used as a value where not every target can produce
+    /// one from it, see [`Checker::check_if_expression`]. It is still checked as a value, so the
+    /// mistakes in it are reported too, and typed as an error.
+    fn check_misplaced_if(&mut self, node: NodeIndex, expression: IfExpression) -> Type {
+        self.check_if(node, expression, Usage::Value);
+        self.report(
+            self.tree.span(node),
+            "An `if` can only produce a value as the initializer of a variable, the value of an \
+             assignment, the argument of a `return`, or the last expression of a block"
+                .to_owned(),
+            Some("Assign the value of the `if` to a variable first"),
+        );
+        Type::Error
     }
 
     /// Checks every interpolated expression. A value of any type but a struct can be converted

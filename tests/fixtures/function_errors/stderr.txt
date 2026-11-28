@@ -151,7 +151,7 @@ error: Function `no_return` must return a value of type `Bool`
    |
 47 | fn no_return() -> Bool {
    |                   ^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `bare_return` must return a value of type `String`
   --> input.skank:52:5

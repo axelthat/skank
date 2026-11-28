@@ -56,18 +56,18 @@ error: Function `breakOutOfDo` must return a value of type `Float64`
    |
 38 | fn breakOutOfDo(b: Bool) -> Float64 {
    |                             ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `continueOuterDo` must return a value of type `Float64`
   --> input.skank:47:32
    |
 47 | fn continueOuterDo(b: Bool) -> Float64 {
    |                                ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `whileTrueBreak` must return a value of type `Float64`
   --> input.skank:55:24
    |
 55 | fn whileTrueBreak() -> Float64 {
    |                        ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value

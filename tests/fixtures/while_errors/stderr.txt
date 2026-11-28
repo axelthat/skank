@@ -29,21 +29,21 @@ error: Function `whileReturns` must return a value of type `Float64`
   |
 9 | fn whileReturns(a: Float64) -> Float64 {
   |                                ^^^^^^^
-  = help: Add a `return` statement
+  = help: Add a `return` statement, or end the body with a value
 
 error: Function `whileTrue` must return a value of type `Float64`
   --> input.skank:15:19
    |
 15 | fn whileTrue() -> Float64 {
    |                   ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `doWithoutReturn` must return a value of type `Float64`
   --> input.skank:22:35
    |
 22 | fn doWithoutReturn(a: Float64) -> Float64 {
    |                                   ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: The condition of a `while` must be of type `Bool`, but found type `Float64`
   --> input.skank:34:11

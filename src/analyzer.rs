@@ -33,9 +33,15 @@ pub(crate) fn assignment_root(tree: &Tree<'_>, mut target: NodeIndex) -> NodeInd
 
 /// Whether the statement at `statement` can end without jumping, so the statement after it
 /// can run. A statement cannot when every path through it jumps: a `return`, `break` or
-/// `continue`, a block with such a statement, an `if` with an `else` whose every branch
-/// jumps, or a `do`-`while` whose body jumps out of it, see [`do_while_completes_normally`].
-/// A `while` always can, since its body may not run at all.
+/// `continue`, a block with such a statement or tail, an `if` with an `else` whose every
+/// branch jumps, or a `do`-`while` whose body jumps out of it, see
+/// [`do_while_completes_normally`]. A `while` always can, since its body may not run at all.
+///
+/// It also answers for an expression, such as the tail of a block: an `if` is as above, and
+/// any other expression can, unless a value it is made of is an `if` that cannot. Under the
+/// analyzer's rules, an `if` produces a value only as the initializer of a variable, the value
+/// of an assignment, the argument of a `return` or the tail of a block, so only those are
+/// looked into.
 ///
 /// A `break` or `continue` cannot leave a function, so a function body that cannot end
 /// without jumping returns on every path.
@@ -46,14 +52,16 @@ pub(crate) fn assignment_root(tree: &Tree<'_>, mut target: NodeIndex) -> NodeInd
 pub(crate) fn completes_normally(tree: &Tree<'_>, statement: NodeIndex) -> bool {
     match *tree.node(statement) {
         Node::ReturnStatement(_) | Node::BreakStatement(_) | Node::ContinueStatement(_) => false,
-        Node::BlockStatement(block) => tree
-            .children(block.body)
-            .iter()
-            .all(|&statement| completes_normally(tree, statement)),
-        Node::IfStatement(statement) => {
-            statement.alternate.is_null()
-                || completes_normally(tree, statement.consequent)
-                || completes_normally(tree, statement.alternate)
+        Node::BlockStatement(block) => {
+            tree.children(block.body)
+                .iter()
+                .all(|&statement| completes_normally(tree, statement))
+                && (block.tail.is_null() || completes_normally(tree, block.tail))
+        }
+        Node::IfExpression(expression) => {
+            expression.alternate.is_null()
+                || completes_normally(tree, expression.consequent)
+                || completes_normally(tree, expression.alternate)
         }
         Node::DoWhileStatement(statement) => do_while_completes_normally(tree, statement, None),
         Node::LabeledStatement(statement) => match *tree.node(statement.body) {
@@ -62,6 +70,12 @@ pub(crate) fn completes_normally(tree: &Tree<'_>, statement: NodeIndex) -> bool 
             }
             _ => completes_normally(tree, statement.body),
         },
+        Node::ExpressionStatement(statement) => completes_normally(tree, statement.expression),
+        Node::VariableDeclaration(declaration) => completes_normally(tree, declaration.init),
+        Node::AssignmentExpression(expression) => completes_normally(tree, expression.value),
+        Node::ParenthesizedExpression(expression) => {
+            completes_normally(tree, expression.expression)
+        }
         _ => true,
     }
 }
@@ -82,7 +96,8 @@ fn do_while_completes_normally(
 /// loop with the given `label` around it. `innermost` is whether no other loop is in between,
 /// so a jump without a label goes to that loop too. A label names one loop only, since an
 /// inner loop cannot reuse the label of an outer one, and a jump cannot leave a function, so
-/// nested functions are not searched.
+/// nested functions are not searched. An `if` that produces a value is searched where
+/// [`completes_normally`] looks for one.
 fn jumps_to(tree: &Tree<'_>, statement: NodeIndex, label: Option<&str>, innermost: bool) -> bool {
     let targets = |jump: NodeIndex| match jump.is_null() {
         true => innermost,
@@ -91,6 +106,9 @@ fn jumps_to(tree: &Tree<'_>, statement: NodeIndex, label: Option<&str>, innermos
     match *tree.node(statement) {
         Node::BreakStatement(statement) => targets(statement.label),
         Node::ContinueStatement(statement) => targets(statement.label),
+        Node::ReturnStatement(statement) => {
+            !statement.argument.is_null() && jumps_to(tree, statement.argument, label, innermost)
+        }
         Node::BlockStatement(block) => {
             for &statement in tree.children(block.body) {
                 if jumps_to(tree, statement, label, innermost) {
@@ -101,16 +119,28 @@ fn jumps_to(tree: &Tree<'_>, statement: NodeIndex, label: Option<&str>, innermos
                     return false;
                 }
             }
-            false
+            !block.tail.is_null() && jumps_to(tree, block.tail, label, innermost)
         }
-        Node::IfStatement(statement) => {
-            jumps_to(tree, statement.consequent, label, innermost)
-                || (!statement.alternate.is_null()
-                    && jumps_to(tree, statement.alternate, label, innermost))
+        Node::IfExpression(expression) => {
+            jumps_to(tree, expression.consequent, label, innermost)
+                || (!expression.alternate.is_null()
+                    && jumps_to(tree, expression.alternate, label, innermost))
         }
         Node::WhileStatement(statement) => jumps_to(tree, statement.body, label, false),
         Node::DoWhileStatement(statement) => jumps_to(tree, statement.body, label, false),
         Node::LabeledStatement(statement) => jumps_to(tree, statement.body, label, innermost),
+        Node::ExpressionStatement(statement) => {
+            jumps_to(tree, statement.expression, label, innermost)
+        }
+        Node::VariableDeclaration(declaration) => {
+            jumps_to(tree, declaration.init, label, innermost)
+        }
+        Node::AssignmentExpression(expression) => {
+            jumps_to(tree, expression.value, label, innermost)
+        }
+        Node::ParenthesizedExpression(expression) => {
+            jumps_to(tree, expression.expression, label, innermost)
+        }
         _ => false,
     }
 }

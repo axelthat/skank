@@ -35,7 +35,7 @@ impl Checker<'_, '_> {
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
+            | Node::IfExpression(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)

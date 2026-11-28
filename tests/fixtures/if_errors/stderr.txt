@@ -16,28 +16,28 @@ error: Function `withoutElse` must return a value of type `Float64`
   |
 9 | fn withoutElse(a: Float64) -> Float64 {
   |                               ^^^^^^^
-  = help: Add a `return` statement
+  = help: Add a `return` statement, or end the body with a value
 
 error: Function `chainWithoutElse` must return a value of type `Float64`
   --> input.skank:15:36
    |
 15 | fn chainWithoutElse(a: Float64) -> Float64 {
    |                                    ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `branchWithoutReturn` must return a value of type `Float64`
   --> input.skank:23:39
    |
 23 | fn branchWithoutReturn(a: Float64) -> Float64 {
    |                                       ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: Function `alwaysTrue` must return a value of type `Float64`
   --> input.skank:29:20
    |
 29 | fn alwaysTrue() -> Float64 {
    |                    ^^^^^^^
-   = help: Add a `return` statement
+   = help: Add a `return` statement, or end the body with a value
 
 error: The condition of an `if` must be of type `Bool`, but found type `Float64`
   --> input.skank:39:8

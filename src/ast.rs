@@ -127,7 +127,6 @@ pub enum Node {
     FormalParameter(FormalParameter),
     VariableDeclaration(VariableDeclaration),
     ReturnStatement(ReturnStatement),
-    IfStatement(IfStatement),
     WhileStatement(WhileStatement),
     DoWhileStatement(DoWhileStatement),
     LabeledStatement(LabeledStatement),
@@ -171,6 +170,7 @@ pub enum Node {
     UnaryExpression(UnaryExpression),
     AssignmentExpression(AssignmentExpression),
     ParenthesizedExpression(ParenthesizedExpression),
+    IfExpression(IfExpression),
     CallExpression(CallExpression),
     MemberExpression(MemberExpression),
     StructExpression(StructExpression),
@@ -422,29 +422,6 @@ pub struct ReturnStatement {
     pub argument: NodeIndex,
 }
 
-/// An `if` statement, which runs its consequent when its test is true, and its alternate,
-/// if any, otherwise. Braces are always required, and parentheses around the test are
-/// optional, as in Rust. Its span ends with the last block of the chain.
-///
-/// ## Example
-/// ```skank
-/// if a > 0 { b = 1; } else if a < 0 { b = -1; } else { b = 0; }
-/// // ^^^^^ test
-/// //       ^^^^^^^^^^ consequent
-/// //                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ alternate
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct IfStatement {
-    /// Any expression. It is never a struct literal, unless parenthesized, because the `{`
-    /// after a name would be taken for the start of the consequent.
-    pub test: NodeIndex,
-    /// A `BlockStatement`.
-    pub consequent: NodeIndex,
-    /// A `BlockStatement` for `else { ... }`, or an `IfStatement` for `else if`.
-    /// [`NodeIndex::NULL`] when there is no `else`.
-    pub alternate: NodeIndex,
-}
-
 /// A `while` statement, which runs its body for as long as its test is true, testing it
 /// before each run. Braces are always required, and parentheses around the test are
 /// optional, as in an `if`.
@@ -528,23 +505,30 @@ pub struct ContinueStatement {
     pub label: NodeIndex,
 }
 
-/// Statements in braces: the body of a function, the consequent or alternate of an
-/// `IfStatement`, or the body of a `WhileStatement` or `DoWhileStatement`. Its span covers
-/// the braces.
+/// Statements in braces, which may end with a tail: the body of a function, the consequent or
+/// alternate of an `IfExpression`, or the body of a `WhileStatement` or `DoWhileStatement`.
+/// Its span covers the braces.
+///
+/// The tail is the block's last item when it is an expression without a `;`, or an `if` that
+/// is the last item, as in Rust. It is the value of the block, such as the value a function
+/// body returns.
 ///
 /// ## Example
 /// ```skank
-/// fn main() { let a = 1; a; }
-/// //          ^^^^^^^^^^ body[0]
-/// //                     ^^ body[1]
+/// fn add(a: Float64, b: Float64) -> Float64 { let c = a + b; c }
+/// //                                          ^^^^^^^^^^^^^^ body[0]
+/// //                                                         ^ tail
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlockStatement {
-    /// Any statement.
+    /// Any statement. It never holds the tail.
     pub body: IndexRange,
+    /// Any expression. [`NodeIndex::NULL`] when the block has no tail.
+    pub tail: NodeIndex,
 }
 
-/// An expression evaluated for its effect, whose value, if any, is discarded.
+/// An expression evaluated for its effect, whose value, if any, is discarded. It ends with a
+/// `;`, which its span covers, except when its expression is an `IfExpression`.
 ///
 /// ## Example
 /// ```skank
@@ -737,6 +721,34 @@ impl UnaryOperator {
 pub struct ParenthesizedExpression {
     /// Any expression.
     pub expression: NodeIndex,
+}
+
+/// An `if`, which runs its consequent when its test is true, and its alternate, if any,
+/// otherwise. Braces are always required, and parentheses around the test are optional, as
+/// in Rust. Its span ends with the last block of the chain.
+///
+/// It is one node for both of its uses, as in Rust. As a statement, it is the expression of an
+/// `ExpressionStatement` that takes no `;` and whose span is that of the `if`, or the tail of
+/// a block when it is the block's last item. As a value, its value is that of the branch that
+/// runs, which is the tail of that branch's block.
+///
+/// ## Example
+/// ```skank
+/// if a > 0 { b = 1; } else if a < 0 { b = -1; } else { b = 0; }
+/// // ^^^^^ test
+/// //       ^^^^^^^^^^ consequent
+/// //                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ alternate
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IfExpression {
+    /// Any expression. It is never a struct literal, unless parenthesized, because the `{`
+    /// after a name would be taken for the start of the consequent.
+    pub test: NodeIndex,
+    /// A `BlockStatement`.
+    pub consequent: NodeIndex,
+    /// A `BlockStatement` for `else { ... }`, or an `IfExpression` for `else if`.
+    /// [`NodeIndex::NULL`] when there is no `else`.
+    pub alternate: NodeIndex,
 }
 
 /// A function call, with arguments passed by position.

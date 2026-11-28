@@ -1,13 +1,13 @@
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    DoWhileStatement, FunctionDeclaration, IfStatement, MemberExpression, Node, NodeIndex,
+    DoWhileStatement, FunctionDeclaration, IfExpression, MemberExpression, Node, NodeIndex,
     ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
     VariableDeclaration, WhileStatement,
 };
 use crate::keyword::RESERVED_WORD;
 
-use super::INDENT;
+use super::{Destination, INDENT};
 
 /// Generates Swift code meant to be compiled as `main.swift`: every function and struct,
 /// followed by a call to `main`, which is the only top-level code. It imports the skank runtime
@@ -188,15 +188,30 @@ impl Swift<'_, '_> {
             self.emit_type(declaration.return_type);
         }
         self.output.push(' ');
-        self.emit_block(declaration.body, prologue);
+        self.emit_block_into(
+            declaration.body,
+            Destination::of_body(declaration),
+            prologue,
+        );
+    }
+
+    /// Emits the braces of a block whose value is discarded, see [`Swift::emit_block_into`].
+    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
+        self.emit_block_into(body, Destination::Discard, prologue);
     }
 
     /// Emits the braces of a block, a function body or a branch of an `if`, around the
     /// statements that can run, see [`super::reachable_statements`], after the `prologue` line,
-    /// if any.
-    fn emit_block(&mut self, body: NodeIndex, prologue: Option<&str>) {
+    /// if any, and followed by its tail, if it can run, whose value goes to `destination`.
+    fn emit_block_into(
+        &mut self,
+        body: NodeIndex,
+        destination: Destination,
+        prologue: Option<&str>,
+    ) {
         let statements = super::reachable_statements(self.tree, body);
-        if statements.is_empty() && prologue.is_none() {
+        let tail = super::block_tail(self.tree, body);
+        if statements.is_empty() && tail.is_none() && prologue.is_none() {
             self.output.push_str("{}");
             return;
         }
@@ -210,9 +225,42 @@ impl Swift<'_, '_> {
         for &statement in statements {
             self.emit_statement(statement);
         }
+        if let Some(tail) = tail {
+            self.emit_tail(tail, destination);
+        }
         self.depth -= 1;
         self.emit_indent();
         self.output.push('}');
+    }
+
+    /// Emits the tail of a block on lines of its own, sending its value to `destination`.
+    fn emit_tail(&mut self, tail: NodeIndex, destination: Destination) {
+        self.emit_indent();
+        if let Node::IfExpression(expression) = *self.tree.node(tail) {
+            self.emit_if(expression, destination);
+            self.output.push('\n');
+            return;
+        }
+        match destination {
+            Destination::Discard => self.emit_expression(tail),
+            Destination::Return => {
+                self.output.push_str("return ");
+                self.emit_expression(tail);
+            }
+            Destination::Assign { target, operator } => {
+                self.emit_assignment_expression(AssignmentExpression {
+                    target,
+                    operator,
+                    value: tail,
+                });
+            }
+            Destination::Initialize(binding) => {
+                self.emit_name(binding);
+                self.output.push_str(" = ");
+                self.emit_expression(tail);
+            }
+        }
+        self.output.push('\n');
     }
 
     fn emit_indent(&mut self) {
@@ -231,14 +279,10 @@ impl Swift<'_, '_> {
                 self.output.push('\n');
             }
             Node::ExpressionStatement(statement) => {
-                self.emit_expression(statement.expression);
+                self.emit_expression_statement(statement.expression);
                 self.output.push('\n');
             }
             Node::ReturnStatement(statement) => self.emit_return_statement(statement),
-            Node::IfStatement(statement) => {
-                self.emit_if_statement(statement);
-                self.output.push('\n');
-            }
             Node::WhileStatement(_) | Node::DoWhileStatement(_) => self.emit_loop(node),
             Node::LabeledStatement(statement) => {
                 self.emit_name(statement.label);
@@ -277,43 +321,78 @@ impl Swift<'_, '_> {
             | Node::StringSegment
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
-            | Node::ParenthesizedExpression(_) => unreachable!("not a statement: {node:?}"),
+            | Node::ParenthesizedExpression(_)
+            | Node::IfExpression(_) => unreachable!("not a statement: {node:?}"),
+        }
+    }
+
+    /// Emits the expression of an expression statement, without a line break after it. An `if`
+    /// is emitted as a statement, and so is an assignment of the value of an `if`, which
+    /// assigns in each branch, see [`Destination`].
+    fn emit_expression_statement(&mut self, expression: NodeIndex) {
+        match *self.tree.node(expression) {
+            Node::IfExpression(statement) => self.emit_if(statement, Destination::Discard),
+            Node::AssignmentExpression(assignment) => match *self.tree.node(assignment.value) {
+                Node::IfExpression(value) => {
+                    let destination = Destination::Assign {
+                        target: assignment.target,
+                        operator: assignment.operator,
+                    };
+                    self.emit_if(value, destination);
+                }
+                _ => self.emit_assignment_expression(assignment),
+            },
+            _ => self.emit_expression(expression),
         }
     }
 
     /// Emits a variable declaration. Swift warns about a local `var` that is never assigned,
     /// so a `let mut` that is never assigned becomes a `let`.
+    ///
+    /// A variable initialized by an `if` is declared without a value, with its type, and each
+    /// branch of the `if` after it initializes it, see [`Destination`]. Swift accepts this for
+    /// a `let` too, as each path initializes it once.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
         let symbol = self.semantic.node_symbol(declaration.binding);
         let is_var = declaration.mutable && self.semantic.symbol_usage(symbol).assigned;
         self.output.push_str(if is_var { "var " } else { "let " });
         self.emit_name(declaration.binding);
-        if !declaration.type_annotation.is_null() {
-            self.output.push_str(": ");
-            self.emit_type(declaration.type_annotation);
-        }
-        self.output.push_str(" = ");
-        self.emit_expression(declaration.init);
+        let Node::IfExpression(init) = *self.tree.node(declaration.init) else {
+            if !declaration.type_annotation.is_null() {
+                self.output.push_str(": ");
+                self.emit_type(declaration.type_annotation);
+            }
+            self.output.push_str(" = ");
+            self.emit_expression(declaration.init);
+            self.output.push('\n');
+            return;
+        };
+        self.output.push_str(": ");
+        self.emit_value_type(self.semantic.symbol_type(symbol));
+        self.output.push('\n');
+        self.emit_indent();
+        self.emit_if(init, Destination::Initialize(declaration.binding));
         self.output.push('\n');
     }
 
-    /// Emits an `if`, without a line break after its last brace. The condition is wrapped in
+    /// Emits an `if`, without a line break after its last brace, sending the value of each
+    /// branch to `destination`. The condition is wrapped in
     /// `Bool(...)`, because Swift warns that a branch "will never be executed" when it can work
     /// out the condition at compile time, such as `!true` or a local constant, and it cannot see
     /// through the `Bool` initializer. The analyzer could not tell every such condition apart,
     /// since Swift also follows the values of local variables.
-    fn emit_if_statement(&mut self, statement: IfStatement) {
+    fn emit_if(&mut self, expression: IfExpression, destination: Destination) {
         self.output.push_str("if Bool(");
-        self.emit_expression(statement.test);
+        self.emit_expression(expression.test);
         self.output.push_str(") ");
-        self.emit_block(statement.consequent, None);
-        if statement.alternate.is_null() {
+        self.emit_block_into(expression.consequent, destination, None);
+        if expression.alternate.is_null() {
             return;
         }
         self.output.push_str(" else ");
-        match *self.tree.node(statement.alternate) {
-            Node::IfStatement(alternate) => self.emit_if_statement(alternate),
-            _ => self.emit_block(statement.alternate, None),
+        match *self.tree.node(expression.alternate) {
+            Node::IfExpression(alternate) => self.emit_if(alternate, destination),
+            _ => self.emit_block_into(expression.alternate, destination, None),
         }
     }
 
@@ -344,7 +423,7 @@ impl Swift<'_, '_> {
     }
 
     /// Emits a `while`, with its test in `Bool(...)` as in an `if`, see
-    /// [`Self::emit_if_statement`].
+    /// [`Self::emit_if`].
     fn emit_while_statement(&mut self, statement: WhileStatement) {
         self.output.push_str("while Bool(");
         self.emit_expression(statement.test);
@@ -353,7 +432,7 @@ impl Swift<'_, '_> {
     }
 
     /// Emits a `do`-`while` as a `repeat`-`while`, with its test in `Bool(...)` as in an `if`,
-    /// see [`Self::emit_if_statement`].
+    /// see [`Self::emit_if`].
     fn emit_do_while_statement(&mut self, statement: DoWhileStatement) {
         self.output.push_str("repeat ");
         self.emit_block(statement.body, None);
@@ -362,7 +441,16 @@ impl Swift<'_, '_> {
         self.output.push(')');
     }
 
+    /// Emits a `return`, through the end of its line. One that returns the value of an `if`
+    /// returns in each branch, see [`Destination`].
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
+        if !statement.argument.is_null()
+            && let Node::IfExpression(argument) = *self.tree.node(statement.argument)
+        {
+            self.emit_if(argument, Destination::Return);
+            self.output.push('\n');
+            return;
+        }
         self.output.push_str("return");
         if !statement.argument.is_null() {
             self.output.push(' ');
@@ -511,7 +599,7 @@ impl Swift<'_, '_> {
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
+            | Node::IfExpression(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)
@@ -577,13 +665,14 @@ impl Swift<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.emit_expression(expression.expression)
             }
+            // An `if` is emitted as a statement, see Destination.
+            Node::IfExpression(_) => unreachable!("an `if` is not emitted as an expression"),
             Node::Program(_)
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)
             | Node::FormalParameter(_)
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
-            | Node::IfStatement(_)
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)

@@ -1,0 +1,84 @@
+struct Point { x: Float64 }
+
+fn nothing() {}
+
+fn identity(a: Float64) -> Float64 { a }
+
+// an `if` that produces a value needs an `else`, also at the end of a chain
+fn withoutElse(a: Float64) -> Float64 {
+    if a > 0 { 1 }
+}
+
+fn chainWithoutElse(a: Float64) -> Float64 {
+    if a > 0 { 1 } else if a < 0 { -1 }
+}
+
+// every branch produces a value of the type of the first
+fn mismatched(a: Float64) -> Float64 {
+    if a > 0 { 1 } else { "one" }
+}
+
+fn mismatchedChain(a: Float64) -> Float64 {
+    if a > 0 { 1 } else if a < 0 { "minus" } else { 0 }
+}
+
+// a branch that can end without jumping must end with a value
+fn branchWithoutValue(a: Float64) -> Float64 {
+    if a > 0 { 1 } else { a; }
+}
+
+// the tail must fit the return type
+fn wrongTail(a: Float64) -> Float64 {
+    "a"
+}
+
+fn wrongIfTail(a: Float64) -> String {
+    if a > 0 { 1 } else { 2 }
+}
+
+// a call that returns no value cannot be the value of a function
+fn voidTail() -> Float64 {
+    nothing()
+}
+
+// a function without a return type cannot end with a value
+fn valueInVoid() {
+    1 + 2
+}
+
+// a function whose last `if` only returns in some branches does not return on every path
+fn returnsInOneBranch(a: Float64) -> Float64 {
+    if a > 0 {
+        return 1;
+    }
+}
+
+fn returnIfInVoid(a: Float64) {
+    return if a > 0 { 1 } else { 2 };
+}
+
+fn main() {
+    let b = 1;
+    // an `if` produces a value only as an initializer, an assigned value, a returned value, or
+    // the tail of a block
+    let call = identity(if b > 0 { 1 } else { 2 });
+    let operand = 1 + if b > 0 { 1 } else { 2 };
+    let parenthesized = (if b > 0 { 1 } else { 2 });
+    let interpolated = "\(if b > 0 { 1 } else { 2 })";
+    let field = Point { x: if b > 0 { 1 } else { 2 } };
+    if if b > 0 { true } else { false } {}
+    while if b > 0 { true } else { false } {}
+
+    // the value of a block that is not used must be discarded with `;`
+    while b > 2 { b }
+    do { b } while b > 2;
+    if b > 0 { 1 } else { 2 }
+    if b > 0 { nothing() } else { b }
+
+    // an `if` used as a value must produce one in some branch
+    let jumps = if b > 0 { return; } else { return; };
+    let missing = if b > 0 { 1 };
+    let mut assigned = 0;
+    assigned = if b > 0 { 1 } else { "two" };
+    assigned += if b > 0 { true } else { false };
+}

@@ -1,7 +1,8 @@
 use super::{AMPERSAND_HELP, Context, Parser};
 use crate::ast::{
-    BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, MemberExpression, Node,
-    NodeIndex, ParenthesizedExpression, StructExpression, UnaryExpression, UnaryOperator,
+    BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, IfExpression,
+    MemberExpression, Node, NodeIndex, ParenthesizedExpression, StructExpression, UnaryExpression,
+    UnaryOperator,
 };
 use crate::token::{Span, TokenKind, precedence};
 
@@ -96,7 +97,8 @@ impl Parser<'_> {
         self.parse_primary()
     }
 
-    /// Parses a literal, a name, `self`, a struct literal, or a parenthesized expression.
+    /// Parses a literal, a name, `self`, a struct literal, a parenthesized expression, or an
+    /// `if`.
     fn parse_primary(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
@@ -108,6 +110,9 @@ impl Parser<'_> {
             TokenKind::SelfValue => Node::SelfExpression,
             TokenKind::LeftParen => return self.parse_parenthesized_expression(),
             TokenKind::StringHead => return self.parse_string_interpolation(),
+            // The analyzer accepts an `if` as a value only where every target can produce one,
+            // such as the initializer of a variable, so it is parsed wherever an operand may be.
+            TokenKind::If => return self.parse_if_expression(),
             TokenKind::Ampersand => {
                 self.report(
                     token.span,
@@ -340,5 +345,52 @@ impl Parser<'_> {
             self.tree
                 .add_node(Node::ParenthesizedExpression(expression), span),
         )
+    }
+
+    /// Parses `if test { ... } [else if test { ... }]* [else { ... }]`. An `else if` is an
+    /// `if` nested as the alternate of the one before it.
+    pub(super) fn parse_if_expression(&mut self) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::If);
+        let start = self.current_token.span.start;
+        self.advance()?;
+
+        // A `{` after a name in the test starts the consequent, not a struct literal.
+        let context = self.context.with(Context::NO_STRUCT_LITERAL);
+        let test = self.with_context(context, Self::parse_expression)?;
+
+        if self.current_token.kind != TokenKind::LeftBrace {
+            self.report_expected(
+                "`{` after the `if` condition",
+                Some("The body of an `if` must be in braces, such as `if a > 0 { ... }`"),
+            );
+            return None;
+        }
+        let consequent = self.parse_block_statement("`}` to close the block")?;
+        let mut end = self.tree.span(consequent).end;
+
+        let mut alternate = NodeIndex::NULL;
+        if self.current_token.kind == TokenKind::Else {
+            self.advance()?;
+            alternate = match self.current_token.kind {
+                TokenKind::If => self.parse_if_expression()?,
+                TokenKind::LeftBrace => self.parse_block_statement("`}` to close the block")?,
+                _ => {
+                    self.report_expected(
+                        "`{` or `if` after `else`",
+                        Some("The body of an `else` must be in braces, such as `else { ... }`"),
+                    );
+                    return None;
+                }
+            };
+            end = self.tree.span(alternate).end;
+        }
+
+        let span = Span { start, end };
+        let expression = IfExpression {
+            test,
+            consequent,
+            alternate,
+        };
+        Some(self.tree.add_node(Node::IfExpression(expression), span))
     }
 }

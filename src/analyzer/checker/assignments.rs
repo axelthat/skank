@@ -16,7 +16,7 @@ impl Checker<'_, '_> {
     }
 
     fn check_assignment(&mut self, expression: AssignmentExpression) {
-        let value_type = self.check_value(expression.value);
+        let value_type = self.check_produced_value(expression.value);
         let target_type = match *self.tree.node(expression.target) {
             Node::IdentifierReference => match self.check_variable_target(expression.target) {
                 Some(target_type) => target_type,
