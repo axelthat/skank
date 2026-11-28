@@ -19,7 +19,7 @@ fn main() {
     let init = 1.5;
     let fun = init * 2;
     let this = fun - init;
-    let _ = this % fun;
-    let typeof = -_ + init;
+    let __ = this % fun;
+    let typeof = -__ + init;
     let Any = typeof * this / fun;
 }

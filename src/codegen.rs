@@ -3,7 +3,9 @@ mod swift;
 mod typescript;
 
 use crate::analyzer::{Semantic, StructId, SymbolKind, Type, completes_normally};
-use crate::ast::{AssignmentOperator, FunctionDeclaration, Node, NodeIndex, SelfParameter, Tree};
+use crate::ast::{
+    AssignmentOperator, FunctionDeclaration, MatchArm, Node, NodeIndex, SelfParameter, Tree,
+};
 
 /// A language that skank compiles to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +189,19 @@ fn function(tree: &Tree<'_>, node: NodeIndex) -> FunctionDeclaration {
     };
     declaration
 }
+
+/// The arm declared by the `MatchArm` at `node`.
+fn match_arm(tree: &Tree<'_>, node: NodeIndex) -> MatchArm {
+    let Node::MatchArm(arm) = *tree.node(node) else {
+        unreachable!("not a match arm: {node:?}");
+    };
+    arm
+}
+
+/// The prefix of the name a `match` gives its own copy of its discriminant, followed by a
+/// number that is unique in the output, so a nested `match` never shadows it, which Kotlin
+/// warns about. No skank name can contain `skank`, so it never collides with one.
+const MATCH_SUBJECT: &str = "skankMatch";
 
 /// The `self` parameter of the function, or `None` for a function that is not a method, or a
 /// static method.

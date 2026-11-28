@@ -168,6 +168,7 @@ impl<'source> Lexer<'source> {
             }),
             b'=' => Ok(match self.peek(1) {
                 b'=' => self.scan_punctuation(TokenKind::Equal, 2),
+                b'>' => self.scan_punctuation(TokenKind::FatArrow, 2),
                 _ => self.scan_punctuation(TokenKind::Assign, 1),
             }),
             b'!' => Ok(match self.peek(1) {
@@ -217,6 +218,9 @@ impl<'source> Lexer<'source> {
         }
 
         let word = &self.source[start as usize..self.cursor as usize];
+        if word == b"_" {
+            return Ok(self.token(TokenKind::Underscore, start));
+        }
         let kind = keyword::lookup(word);
         // No keyword contains the reserved word, which the keyword table asserts.
         if kind == TokenKind::Identifier && keyword::contains_reserved_word(word) {

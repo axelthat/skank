@@ -1,0 +1,145 @@
+error: Cannot find `rest` in this scope
+  --> input.skank:62:17
+   |
+62 |     let after = rest;
+   |                 ^^^^
+
+error: `a` is already declared in an enclosing scope
+  --> input.skank:63:15
+   |
+63 |     match a { a => {} }
+   |               ^
+   = help: Rename this variable
+
+error: This `match` does not cover every value
+  --> input.skank:10:11
+   |
+10 |     match a { 1 => 1, 2 => 2 }
+   |           ^
+   = help: Add an arm that matches every other value, such as `_ => ...`
+
+error: This `match` does not cover every value
+  --> input.skank:14:11
+   |
+14 |     match b { true => 1 }
+   |           ^
+   = help: Add an arm that matches every other value, such as `_ => ...`
+
+error: The arms of a `match` must produce values of the same type, but found types `Float64` and `String`
+  --> input.skank:19:28
+   |
+19 |     match a { 1 => 1, _ => "one" }
+   |                            ^^^^^
+
+error: Function `returnsInOneArm` must return a value of type `Float64`
+  --> input.skank:23:35
+   |
+23 | fn returnsInOneArm(a: Float64) -> Float64 {
+   |                                   ^^^^^^^
+   = help: Add a `return` statement, or end the body with a value
+
+error: A `match` can only match a value of type `Float64`, `String` or `Bool`, but found type `Point`
+  --> input.skank:35:11
+   |
+35 |     match p { _ => {} }
+   |           ^
+
+error: `nothing` does not return a value
+  --> input.skank:36:11
+   |
+36 |     match nothing() { _ => {} }
+   |           ^^^^^^^^^
+
+error: A pattern of type `String` cannot match a value of type `Float64`
+  --> input.skank:37:15
+   |
+37 |     match a { "one" => {}, true => {}, _ => {} }
+   |               ^^^^^
+
+error: A pattern of type `Bool` cannot match a value of type `Float64`
+  --> input.skank:37:28
+   |
+37 |     match a { "one" => {}, true => {}, _ => {} }
+   |                            ^^^^
+
+error: `1.0` is already matched by an earlier pattern
+  --> input.skank:41:18
+   |
+41 |     match a { 1, 1.0 => {}, -0, 0 => {}, _ => {} }
+   |                  ^^^
+   = help: Remove the repeated pattern
+
+error: `0` is already matched by an earlier pattern
+  --> input.skank:41:33
+   |
+41 |     match a { 1, 1.0 => {}, -0, 0 => {}, _ => {} }
+   |                                 ^
+   = help: Remove the repeated pattern
+
+error: `"a"` is already matched by an earlier pattern
+  --> input.skank:42:27
+   |
+42 |     match "s" { "\u{61}", "a" => {}, _ => {} }
+   |                           ^^^
+   = help: Remove the repeated pattern
+
+error: This arm can never run, because an earlier arm matches every value
+  --> input.skank:43:24
+   |
+43 |     match a { _ => {}, 1 => {}, rest => {} }
+   |                        ^
+   = help: Remove the arm, or move it before the arm that matches every value
+
+error: This arm can never run, because an earlier arm matches every value
+  --> input.skank:43:33
+   |
+43 |     match a { _ => {}, 1 => {}, rest => {} }
+   |                                 ^^^^
+   = help: Remove the arm, or move it before the arm that matches every value
+
+error: The value of this expression is not used
+  --> input.skank:46:20
+   |
+46 |     match a { 1 => 2, _ => {} }
+   |                    ^
+   = help: Add `;` after the expression
+
+error: This block must end with a value, because the `match` it belongs to produces one
+  --> input.skank:49:42
+   |
+49 |     let missing = match a { 1 => 2, _ => { nothing(); } };
+   |                                          ^^^^^^^^^^^^^^
+   = help: End the block with an expression, without `;`
+
+error: `nothing` does not return a value
+  --> input.skank:50:31
+   |
+50 |     let void = match a { 1 => nothing(), _ => 2 };
+   |                               ^^^^^^^^^
+
+error: No arm of this `match` produces a value
+  --> input.skank:51:17
+   |
+51 |     let jumps = match a { 1 => { return; } _ => { return; } };
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: Use the `match` as a statement of its own
+
+error: The arms of a `match` must produce values of the same type, but found types `Float64` and `String`
+  --> input.skank:53:39
+   |
+53 |     assigned = match a { 1 => 1, _ => "two" };
+   |                                       ^^^^^
+
+error: A `match` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:57:25
+   |
+57 |     let call = identity(match a { _ => 1 });
+   |                         ^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `match` to a variable first
+
+error: A `match` can only produce a value as the initializer of a variable, the value of an assignment, the argument of a `return`, or the last expression of a block
+  --> input.skank:58:23
+   |
+58 |     let operand = 1 + match a { _ => 1 };
+   |                       ^^^^^^^^^^^^^^^^^^
+   = help: Assign the value of the `match` to a variable first

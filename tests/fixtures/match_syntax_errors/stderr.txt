@@ -1,0 +1,114 @@
+error: `_` is a reserved keyword and cannot be used as a name
+ --> input.skank:4:15
+  |
+4 | struct Pair { _: Float64 }
+  |               ^
+  = help: Choose a different name
+
+error: `_` is a reserved keyword and cannot be used as a name
+ --> input.skank:5:4
+  |
+5 | fn _() {}
+  |    ^
+  = help: Choose a different name
+
+error: `_` is a reserved keyword and cannot be used as a name
+ --> input.skank:9:9
+  |
+9 |     let _ = 2;
+  |         ^
+  = help: Choose a different name
+
+error: `match` is a reserved keyword and cannot be used as a name
+  --> input.skank:10:9
+   |
+10 |     let match = 3;
+   |         ^^^^^
+   = help: Choose a different name
+
+error: Expected `=>` after the patterns of the arm, but found `true`
+  --> input.skank:13:25
+   |
+13 |     let b = match a { 1 true, _ => false };
+   |                         ^^^^
+   = help: An arm is written as `patterns => value`, such as `1, 2 => true`
+
+error: Expected `,` or `}` after the arm, but found `_`
+  --> input.skank:14:33
+   |
+14 |     let c = match a { 1 => true _ => false };
+   |                                 ^
+
+error: Expected `=>` after the patterns of the arm, but found `+`
+  --> input.skank:17:25
+   |
+17 |     let d = match a { a + 1 => true, _ => false };
+   |                         ^
+   = help: An arm is written as `patterns => value`, such as `1, 2 => true`
+
+error: Expected a pattern, but found `{`
+  --> input.skank:18:23
+   |
+18 |     let e = match a { { 1 } => true, _ => false };
+   |                       ^
+   = help: A pattern is a number, a string without interpolations, `true`, `false`, `_` or a name
+
+error: Expected a number after `-` in the pattern, but found `=>`
+  --> input.skank:19:25
+   |
+19 |     let f = match a { - => true, _ => false };
+   |                         ^^
+   = help: A pattern is a number, a string without interpolations, `true`, `false`, `_` or a name
+
+error: A string pattern cannot have interpolations
+  --> input.skank:20:25
+   |
+20 |     let g = match "s" { "\(a)" => true, _ => false };
+   |                         ^^^^^^
+   = help: Match the value with a name, and compare it in the arm
+
+error: `_` must be the only pattern of its arm
+  --> input.skank:23:26
+   |
+23 |     let h = match a { 1, _ => true };
+   |                          ^
+   = help: It matches every value, so move the other patterns to an arm of their own
+
+error: A name must be the only pattern of its arm
+  --> input.skank:24:23
+   |
+24 |     let i = match a { rest, 2 => true, _ => false };
+   |                       ^^^^
+   = help: It matches every value, so move the other patterns to an arm of their own
+
+error: Expected `{` after the value of the `match`, but found `1`
+  --> input.skank:27:21
+   |
+27 |     let j = match a 1 => 2;
+   |                     ^
+   = help: The arms of a `match` must be in braces, such as `match a { 1 => true, _ => false }`
+
+error: A struct literal in the value of a `match` must be in parentheses
+  --> input.skank:28:19
+   |
+28 |     let k = match Point { x: 1 }.x { _ => 1 };
+   |                   ^^^^^^^^^^^^^^
+   = help: Wrap the struct literal in parentheses, such as `match (Point { x: 1 }).x { ... }`
+
+error: Expected an expression, but found `;`
+  --> input.skank:31:24
+   |
+31 |     match a { _ => {} };
+   |                        ^
+
+error: Expected `;` after the variable declaration, but found end of file
+  --> input.skank:34:2
+   |
+34 | }
+   |  ^
+
+error: Expected `}` to close the function body, but found end of file
+  --> input.skank:34:2
+   |
+34 | }
+   |  ^

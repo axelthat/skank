@@ -1,6 +1,5 @@
 fn main() {
     // Names that Swift, Kotlin or TypeScript reserve, or that clash with a TypeScript global.
-    let _ = 0;
     let mut __ = 1;
     let ___ = 2;
     let mut Any = 3;

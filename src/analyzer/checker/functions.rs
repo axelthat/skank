@@ -126,11 +126,14 @@ impl Checker<'_, '_> {
 
         if function.return_type == Type::Void {
             // Any type is accepted here, so a void call is not reported a second time. An `if`
-            // is checked as a value, since it is in a place where it may produce one.
-            if let Node::IfExpression(_) = *self.tree.node(statement.argument) {
-                self.check_if_expression(statement.argument, Usage::Value);
-            } else {
-                self.check_expression(statement.argument);
+            // or `match` is checked as a value, since it is in a place where it may produce one.
+            match *self.tree.node(statement.argument) {
+                Node::IfExpression(_) | Node::MatchExpression(_) => {
+                    self.check_block_like(statement.argument, Usage::Value);
+                }
+                _ => {
+                    self.check_expression(statement.argument);
+                }
             }
             self.report(
                 self.tree.span(statement.argument),

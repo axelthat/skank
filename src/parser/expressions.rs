@@ -1,8 +1,8 @@
 use super::{AMPERSAND_HELP, Context, Parser};
 use crate::ast::{
-    BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, IfExpression,
-    MemberExpression, Node, NodeIndex, ParenthesizedExpression, StructExpression, UnaryExpression,
-    UnaryOperator,
+    BinaryExpression, BinaryOperator, CallExpression, FieldInitializer, IfExpression, MatchArm,
+    MatchExpression, MemberExpression, Node, NodeIndex, ParenthesizedExpression, StructExpression,
+    UnaryExpression, UnaryOperator,
 };
 use crate::token::{Span, TokenKind, precedence};
 
@@ -97,8 +97,8 @@ impl Parser<'_> {
         self.parse_primary()
     }
 
-    /// Parses a literal, a name, `self`, a struct literal, a parenthesized expression, or an
-    /// `if`.
+    /// Parses a literal, a name, `self`, a struct literal, a parenthesized expression, an `if`
+    /// or a `match`.
     fn parse_primary(&mut self) -> Option<NodeIndex> {
         let token = self.current_token;
         let node = match token.kind {
@@ -113,6 +113,7 @@ impl Parser<'_> {
             // The analyzer accepts an `if` as a value only where every target can produce one,
             // such as the initializer of a variable, so it is parsed wherever an operand may be.
             TokenKind::If => return self.parse_if_expression(),
+            TokenKind::Match => return self.parse_match_expression(),
             TokenKind::Ampersand => {
                 self.report(
                     token.span,
@@ -134,8 +135,8 @@ impl Parser<'_> {
     /// Parses a name, which starts a struct literal when `{` follows it, as in
     /// `User { name: "Nick" }`, and is an `IdentifierReference` otherwise.
     ///
-    /// In the test of an `if` or `while`, a `{` after a name starts the block instead, as in
-    /// Rust, so `if a { ... }` tests `a`. A struct literal there must be parenthesized. One
+    /// In the test of an `if` or `while`, or the discriminant of a `match`, a `{` after a name
+    /// starts the block or the arms instead, as in Rust, so `if a { ... }` tests `a`. A struct literal there must be parenthesized. One
     /// that is not is still recognized by its `{ field:`, reported, and parsed, so that the
     /// statement parses on.
     fn parse_name_or_struct_expression(&mut self) -> Option<NodeIndex> {
@@ -158,6 +159,12 @@ impl Parser<'_> {
                     "A struct literal in a `while` condition must be in parentheses",
                     "Wrap the struct literal in parentheses, such as \
                      `while a == (Point { x: 1 }) { ... }`",
+                )
+            } else if self.context.contains(Context::IN_MATCH_DISCRIMINANT) {
+                (
+                    "A struct literal in the value of a `match` must be in parentheses",
+                    "Wrap the struct literal in parentheses, such as \
+                     `match (Point { x: 1 }).x { ... }`",
                 )
             } else {
                 (
@@ -393,4 +400,195 @@ impl Parser<'_> {
         };
         Some(self.tree.add_node(Node::IfExpression(expression), span))
     }
+
+    /// Parses `match discriminant { arm, ... }`. After an error in the arms, the rest of them
+    /// is skipped, see [`Parser::skip_to_closing_brace`].
+    pub(super) fn parse_match_expression(&mut self) -> Option<NodeIndex> {
+        debug_assert_eq!(self.current_token.kind, TokenKind::Match);
+        let start = self.current_token.span.start;
+        self.advance()?;
+
+        // A `{` after a name in the discriminant starts the arms, not a struct literal.
+        let context = self
+            .context
+            .with(Context::NO_STRUCT_LITERAL)
+            .with(Context::IN_MATCH_DISCRIMINANT);
+        let discriminant = self.with_context(context, Self::parse_expression)?;
+
+        if self.current_token.kind != TokenKind::LeftBrace {
+            self.report_expected(
+                "`{` after the value of the `match`",
+                Some(
+                    "The arms of a `match` must be in braces, such as \
+                     `match a { 1 => true, _ => false }`",
+                ),
+            );
+            return None;
+        }
+        if self.advance().is_none() {
+            self.skip_to_closing_brace();
+            return None;
+        }
+        let expression = self.parse_match_arms(start, discriminant);
+        if expression.is_none() {
+            self.skip_to_closing_brace();
+        }
+        expression
+    }
+
+    /// Parses the arms of a `match` after its `{`, through its `}`. A `,` follows each arm but
+    /// the last, though it may be left out after an arm whose body is a block, as in Rust.
+    fn parse_match_arms(&mut self, start: u32, discriminant: NodeIndex) -> Option<NodeIndex> {
+        let arms = self.with_scratch(|parser| {
+            while !matches!(
+                parser.current_token.kind,
+                TokenKind::RightBrace | TokenKind::Eof
+            ) {
+                let arm = parser.parse_match_arm()?;
+                parser.scratch.push(arm);
+                let Node::MatchArm(arm) = *parser.tree.node(arm) else {
+                    unreachable!("an arm was just parsed");
+                };
+                match parser.current_token.kind {
+                    TokenKind::Comma => parser.advance()?,
+                    TokenKind::RightBrace => break,
+                    _ if matches!(parser.tree.node(arm.body), Node::BlockStatement(_)) => {}
+                    _ => {
+                        parser.report_expected("`,` or `}` after the arm", None);
+                        return None;
+                    }
+                }
+            }
+            Some(())
+        })?;
+
+        if self.current_token.kind != TokenKind::RightBrace {
+            self.report_expected("`}` to close the `match`", None);
+            return None;
+        }
+        let end = self.current_token.span.end;
+        self.advance()?;
+
+        let span = Span { start, end };
+        let expression = MatchExpression { discriminant, arms };
+        Some(self.tree.add_node(Node::MatchExpression(expression), span))
+    }
+
+    /// Parses `patterns => body`, where the body is a block or any other expression. A
+    /// catch-all pattern, `_` or a name, is reported when other patterns share its arm, and
+    /// the arm is still parsed.
+    fn parse_match_arm(&mut self) -> Option<NodeIndex> {
+        let start = self.current_token.span.start;
+        let patterns = self.with_scratch(|parser| {
+            loop {
+                let pattern = parser.parse_pattern()?;
+                parser.scratch.push(pattern);
+                if parser.current_token.kind != TokenKind::Comma {
+                    return Some(());
+                }
+                parser.advance()?;
+            }
+        })?;
+        // A catch-all matches every value, so the other patterns of its arm would add nothing.
+        if patterns.len > 1 {
+            for position in 0..patterns.len {
+                let pattern = self.tree.children(patterns)[position as usize];
+                let message = match self.tree.node(pattern) {
+                    Node::WildcardPattern => "`_` must be the only pattern of its arm",
+                    Node::BindingIdentifier => "A name must be the only pattern of its arm",
+                    _ => continue,
+                };
+                self.report(
+                    self.tree.span(pattern),
+                    message.to_owned(),
+                    Some(
+                        "It matches every value, so move the other patterns to an arm of their \
+                         own",
+                    ),
+                );
+            }
+        }
+
+        self.expect(
+            TokenKind::FatArrow,
+            "`=>` after the patterns of the arm",
+            Some("An arm is written as `patterns => value`, such as `1, 2 => true`"),
+        )?;
+        let body = match self.current_token.kind {
+            TokenKind::LeftBrace => self.parse_block_statement("`}` to close the block")?,
+            _ => self.parse_delimited_expression()?,
+        };
+
+        let span = Span {
+            start,
+            end: self.tree.span(body).end,
+        };
+        let arm = MatchArm { patterns, body };
+        Some(self.tree.add_node(Node::MatchArm(arm), span))
+    }
+
+    /// Parses a pattern of a `match` arm: a number, optionally negated, a string without
+    /// interpolations, `true`, `false`, `_`, or a name.
+    fn parse_pattern(&mut self) -> Option<NodeIndex> {
+        let token = self.current_token;
+        let node = match token.kind {
+            TokenKind::IntegerLiteral => Node::IntegerLiteral,
+            TokenKind::FloatLiteral => Node::FloatLiteral,
+            TokenKind::StringLiteral => Node::StringLiteral,
+            TokenKind::True | TokenKind::False => Node::BooleanLiteral,
+            TokenKind::Underscore => Node::WildcardPattern,
+            TokenKind::Identifier => Node::BindingIdentifier,
+            TokenKind::Minus => return self.parse_negative_pattern(),
+            // It is parsed whole before it is reported, because skipping its tokens would
+            // leave the lexer inside the string, see `Lexer::rescan_string_continuation`.
+            TokenKind::StringHead => {
+                let interpolation = self.parse_string_interpolation()?;
+                self.report(
+                    self.tree.span(interpolation),
+                    "A string pattern cannot have interpolations".to_owned(),
+                    Some("Match the value with a name, and compare it in the arm"),
+                );
+                return None;
+            }
+            _ => {
+                self.report_expected("a pattern", Some(PATTERN_HELP));
+                return None;
+            }
+        };
+        self.advance()?;
+        Some(self.tree.add_node(node, token.span))
+    }
+
+    /// Parses `-number`, a pattern that matches a negative number.
+    fn parse_negative_pattern(&mut self) -> Option<NodeIndex> {
+        let operator = self.current_token;
+        debug_assert_eq!(operator.kind, TokenKind::Minus);
+        self.advance()?;
+
+        let number = self.current_token;
+        let node = match number.kind {
+            TokenKind::IntegerLiteral => Node::IntegerLiteral,
+            TokenKind::FloatLiteral => Node::FloatLiteral,
+            _ => {
+                self.report_expected("a number after `-` in the pattern", Some(PATTERN_HELP));
+                return None;
+            }
+        };
+        self.advance()?;
+        let argument = self.tree.add_node(node, number.span);
+
+        let span = Span {
+            start: operator.span.start,
+            end: number.span.end,
+        };
+        let expression = UnaryExpression {
+            argument,
+            operator: UnaryOperator::Negate,
+        };
+        Some(self.tree.add_node(Node::UnaryExpression(expression), span))
+    }
 }
+
+/// The help for anything but a pattern where a `match` arm expects one.
+const PATTERN_HELP: &str =
+    "A pattern is a number, a string without interpolations, `true`, `false`, `_` or a name";

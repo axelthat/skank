@@ -1,0 +1,34 @@
+struct Point { x: Float64 }
+
+// `_` is reserved for patterns, so it is never a name
+struct Pair { _: Float64 }
+fn _() {}
+
+fn main() {
+    let a = 1;
+    let _ = 2;
+    let match = 3;
+
+    // an arm is `patterns => body`, and a `,` separates arms whose body is not a block
+    let b = match a { 1 true, _ => false };
+    let c = match a { 1 => true _ => false };
+
+    // a pattern is a number, a string without interpolations, `true`, `false`, `_` or a name
+    let d = match a { a + 1 => true, _ => false };
+    let e = match a { { 1 } => true, _ => false };
+    let f = match a { - => true, _ => false };
+    let g = match "s" { "\(a)" => true, _ => false };
+
+    // `_` and a name match every value, so they are the only pattern of their arm
+    let h = match a { 1, _ => true };
+    let i = match a { rest, 2 => true, _ => false };
+
+    // the arms are in braces, and a struct literal before them needs parentheses
+    let j = match a 1 => 2;
+    let k = match Point { x: 1 }.x { _ => 1 };
+
+    // a `match` statement takes no `;`
+    match a { _ => {} };
+
+    let l = match a { 1 => 2,
+}

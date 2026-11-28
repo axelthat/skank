@@ -15,7 +15,7 @@ pub(super) enum BlockItem {
 
 impl Parser<'_> {
     /// Parses an item of a block. An expression is the block's tail when the `}` of the block
-    /// follows it instead of a `;`, and so is an `if` that the `}` follows.
+    /// follows it instead of a `;`, and so is an `if` or `match` that the `}` follows.
     pub(super) fn parse_statement(&mut self) -> Option<BlockItem> {
         if self.current_token.kind == TokenKind::Identifier && self.is_at_label() {
             return self.parse_labeled_statement();
@@ -24,7 +24,7 @@ impl Parser<'_> {
             TokenKind::Let => self.parse_variable_declaration(),
             TokenKind::Fn => self.parse_function_declaration(),
             TokenKind::Return => self.parse_return_statement(),
-            TokenKind::If => return self.parse_if_item(),
+            TokenKind::If | TokenKind::Match => return self.parse_block_like_item(),
             TokenKind::While => self.parse_while_statement(),
             TokenKind::Do => self.parse_do_while_statement(),
             TokenKind::Break | TokenKind::Continue => self.parse_jump_statement(),
@@ -42,11 +42,14 @@ impl Parser<'_> {
         statement.map(BlockItem::Statement)
     }
 
-    /// Parses an `if` in statement position, which takes no `;`. It is parsed on its own
-    /// rather than as the start of an expression, as in Rust, so no operator after its last
-    /// block continues it: `if a { ... } -b;` is an `if` and then `-b;`.
-    fn parse_if_item(&mut self) -> Option<BlockItem> {
-        let expression = self.parse_if_expression()?;
+    /// Parses an `if` or `match` in statement position, which takes no `;`. It is parsed on
+    /// its own rather than as the start of an expression, as in Rust, so no operator after its
+    /// closing brace continues it: `if a { ... } -b;` is an `if` and then `-b;`.
+    fn parse_block_like_item(&mut self) -> Option<BlockItem> {
+        let expression = match self.current_token.kind {
+            TokenKind::If => self.parse_if_expression()?,
+            _ => self.parse_match_expression()?,
+        };
         if self.current_token.kind == TokenKind::RightBrace {
             return Some(BlockItem::Tail(expression));
         }

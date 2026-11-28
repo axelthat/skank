@@ -1,7 +1,8 @@
 use crate::token::TokenKind;
 
 /// The keyword kind spelled by `word`, or [`TokenKind::Identifier`] when `word` spells no
-/// keyword.
+/// keyword. `_` is reserved too, but is too short for the table, see
+/// [`TokenKind::Underscore`].
 pub fn lookup(word: &[u8]) -> TokenKind {
     if word.len() < LENGTH_MIN as usize {
         return TokenKind::Identifier;
@@ -34,7 +35,7 @@ pub fn contains_reserved_word(word: &[u8]) -> bool {
         .any(|window| window.eq_ignore_ascii_case(reserved))
 }
 
-const KEYWORDS: [TokenKind; 18] = [
+const KEYWORDS: [TokenKind; 19] = [
     TokenKind::Let,
     TokenKind::Mut,
     TokenKind::True,
@@ -50,6 +51,7 @@ const KEYWORDS: [TokenKind; 18] = [
     TokenKind::Do,
     TokenKind::Break,
     TokenKind::Continue,
+    TokenKind::Match,
     TokenKind::Float64,
     TokenKind::Bool,
     TokenKind::String,

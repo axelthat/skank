@@ -1,6 +1,9 @@
 use super::Binder;
 use crate::analyzer::completes_normally;
-use crate::ast::{BlockStatement, IfExpression, LabeledStatement, Node, NodeIndex};
+use crate::analyzer::semantic::{Symbol, SymbolKind};
+use crate::ast::{
+    BlockStatement, IfExpression, LabeledStatement, MatchExpression, Node, NodeIndex,
+};
 use crate::token::Span;
 
 impl<'source> Binder<'_, 'source> {
@@ -56,7 +59,10 @@ impl<'source> Binder<'_, 'source> {
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_)
-            | Node::IfExpression(_) => unreachable!("not a statement: {node:?}"),
+            | Node::IfExpression(_)
+            | Node::MatchExpression(_)
+            | Node::MatchArm(_)
+            | Node::WildcardPattern => unreachable!("not a statement: {node:?}"),
         }
     }
 
@@ -90,6 +96,37 @@ impl<'source> Binder<'_, 'source> {
         match *self.tree.node(expression.alternate) {
             Node::IfExpression(alternate) => self.bind_if_expression(alternate),
             _ => self.bind_block_statement(expression.alternate),
+        }
+    }
+
+    /// Binds the discriminant of a `match`, then each arm in a scope of its own, where a name
+    /// pattern declares an immutable variable that holds the matched value. Literal patterns
+    /// read no names.
+    pub(super) fn bind_match_expression(&mut self, expression: MatchExpression) {
+        self.bind_expression(expression.discriminant);
+        // Children are read by position because reporting mutates the tree.
+        for position in 0..expression.arms.len {
+            let node = self.tree.children(expression.arms)[position as usize];
+            let Node::MatchArm(arm) = *self.tree.node(node) else {
+                unreachable!("a match holds arms");
+            };
+            self.scopes.push(Default::default());
+            for position in 0..arm.patterns.len {
+                let pattern = self.tree.children(arm.patterns)[position as usize];
+                if *self.tree.node(pattern) == Node::BindingIdentifier {
+                    let symbol = Symbol {
+                        declaration: node,
+                        kind: SymbolKind::Variable,
+                        mutable: false,
+                    };
+                    self.declare(pattern, symbol);
+                }
+            }
+            match *self.tree.node(arm.body) {
+                Node::BlockStatement(_) => self.bind_block_statement(arm.body),
+                _ => self.bind_expression(arm.body),
+            }
+            self.scopes.pop();
         }
     }
 

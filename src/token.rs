@@ -93,86 +93,93 @@ pub enum TokenKind {
     Do = 20 | mask::IS_KEYWORD,
     Break = 21 | mask::IS_KEYWORD,
     Continue = 22 | mask::IS_KEYWORD,
+    Match = 23 | mask::IS_KEYWORD,
+    /// `_`, the pattern of a `match` arm that matches any value. It is reserved, so it is
+    /// never a name, but it is one character long, so the lexer recognizes it apart from the
+    /// keyword table.
+    Underscore = 24 | mask::IS_KEYWORD,
 
     // type keywords
-    Float64 = 23 | mask::IS_KEYWORD,
-    Bool = 24 | mask::IS_KEYWORD,
-    String = 25 | mask::IS_KEYWORD,
+    Float64 = 25 | mask::IS_KEYWORD,
+    Bool = 26 | mask::IS_KEYWORD,
+    String = 27 | mask::IS_KEYWORD,
 
     // operators
     /// `+`.
-    Plus = 26 | precedence(precedence::ADDITIVE),
+    Plus = 28 | precedence(precedence::ADDITIVE),
     /// `-`, which is also the prefix negation operator.
-    Minus = 27 | precedence(precedence::ADDITIVE),
+    Minus = 29 | precedence(precedence::ADDITIVE),
     /// `*`.
-    Star = 28 | precedence(precedence::MULTIPLICATIVE),
+    Star = 30 | precedence(precedence::MULTIPLICATIVE),
     /// `/`.
-    Slash = 29 | precedence(precedence::MULTIPLICATIVE),
+    Slash = 31 | precedence(precedence::MULTIPLICATIVE),
     /// `%`.
-    Percent = 30 | precedence(precedence::MULTIPLICATIVE),
+    Percent = 32 | precedence(precedence::MULTIPLICATIVE),
     /// `==`.
-    Equal = 31 | precedence(precedence::COMPARISON),
+    Equal = 33 | precedence(precedence::COMPARISON),
     /// `!=`.
-    NotEqual = 32 | precedence(precedence::COMPARISON),
+    NotEqual = 34 | precedence(precedence::COMPARISON),
     /// `<`.
-    LessThan = 33 | precedence(precedence::COMPARISON),
+    LessThan = 35 | precedence(precedence::COMPARISON),
     /// `>`.
-    GreaterThan = 34 | precedence(precedence::COMPARISON),
+    GreaterThan = 36 | precedence(precedence::COMPARISON),
     /// `<=`.
-    LessThanEqual = 35 | precedence(precedence::COMPARISON),
+    LessThanEqual = 37 | precedence(precedence::COMPARISON),
     /// `>=`.
-    GreaterThanEqual = 36 | precedence(precedence::COMPARISON),
+    GreaterThanEqual = 38 | precedence(precedence::COMPARISON),
     /// `&&`.
-    LogicalAnd = 37 | precedence(precedence::LOGICAL_AND),
+    LogicalAnd = 39 | precedence(precedence::LOGICAL_AND),
     /// `||`.
-    LogicalOr = 38 | precedence(precedence::LOGICAL_OR),
+    LogicalOr = 40 | precedence(precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
-    LogicalNot = 39,
+    LogicalNot = 41,
     /// `&`, the bitwise AND operator, which also comes before `self` or `mut self`.
-    Ampersand = 40 | precedence(precedence::BITWISE_AND),
+    Ampersand = 42 | precedence(precedence::BITWISE_AND),
     /// `|`, the bitwise OR operator.
-    Pipe = 41 | precedence(precedence::BITWISE_OR),
+    Pipe = 43 | precedence(precedence::BITWISE_OR),
     /// `^`, the bitwise XOR operator.
-    Caret = 42 | precedence(precedence::BITWISE_XOR),
+    Caret = 44 | precedence(precedence::BITWISE_XOR),
     /// `~`, the bitwise NOT operator, which is only a prefix operator.
-    Tilde = 43,
+    Tilde = 45,
 
     // assignment operators
     /// `=`.
-    Assign = 44 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    Assign = 46 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `+=`.
-    PlusAssign = 45 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PlusAssign = 47 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `-=`.
-    MinusAssign = 46 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    MinusAssign = 48 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `*=`.
-    StarAssign = 47 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    StarAssign = 49 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `/=`.
-    SlashAssign = 48 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    SlashAssign = 50 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `%=`.
-    PercentAssign = 49 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PercentAssign = 51 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `&=`.
-    AmpersandAssign = 50 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    AmpersandAssign = 52 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `|=`.
-    PipeAssign = 51 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PipeAssign = 53 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `^=`.
-    CaretAssign = 52 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    CaretAssign = 54 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
 
     // punctuation
-    Colon = 53,
-    Semicolon = 54,
-    Comma = 55,
+    Colon = 55,
+    Semicolon = 56,
+    Comma = 57,
     /// `(`, which is also the infix operator of a call.
-    LeftParen = 56 | precedence(precedence::CALL),
-    RightParen = 57,
-    LeftBrace = 58,
-    RightBrace = 59,
+    LeftParen = 58 | precedence(precedence::CALL),
+    RightParen = 59,
+    LeftBrace = 60,
+    RightBrace = 61,
     /// `->`, before the return type of a function.
-    Arrow = 60,
+    Arrow = 62,
+    /// `=>`, between the patterns of a `match` arm and its body.
+    FatArrow = 63,
     /// `.`, the infix operator of a member access, before the name of a field or method.
-    Dot = 61 | precedence(precedence::CALL),
+    Dot = 64 | precedence(precedence::CALL),
 
     /// The end of the source text.
-    Eof = 62,
+    Eof = 65,
 }
 
 impl TokenKind {
@@ -210,6 +217,8 @@ impl TokenKind {
             TokenKind::Do => Some("do"),
             TokenKind::Break => Some("break"),
             TokenKind::Continue => Some("continue"),
+            TokenKind::Match => Some("match"),
+            TokenKind::Underscore => Some("_"),
 
             TokenKind::Float64 => Some("Float64"),
             TokenKind::Bool => Some("Bool"),
@@ -251,6 +260,7 @@ impl TokenKind {
             TokenKind::LeftBrace => Some("{"),
             TokenKind::RightBrace => Some("}"),
             TokenKind::Arrow => Some("->"),
+            TokenKind::FatArrow => Some("=>"),
             TokenKind::Dot => Some("."),
 
             TokenKind::IntegerLiteral

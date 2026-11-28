@@ -171,6 +171,10 @@ pub enum Node {
     AssignmentExpression(AssignmentExpression),
     ParenthesizedExpression(ParenthesizedExpression),
     IfExpression(IfExpression),
+    MatchExpression(MatchExpression),
+    MatchArm(MatchArm),
+    /// `_`, the pattern of a [`MatchArm`] that matches any value without naming it.
+    WildcardPattern,
     CallExpression(CallExpression),
     MemberExpression(MemberExpression),
     StructExpression(StructExpression),
@@ -509,8 +513,8 @@ pub struct ContinueStatement {
 /// alternate of an `IfExpression`, or the body of a `WhileStatement` or `DoWhileStatement`.
 /// Its span covers the braces.
 ///
-/// The tail is the block's last item when it is an expression without a `;`, or an `if` that
-/// is the last item, as in Rust. It is the value of the block, such as the value a function
+/// The tail is the block's last item when it is an expression without a `;`, or an `if` or
+/// `match` that is the last item, as in Rust. It is the value of the block, such as the value a function
 /// body returns.
 ///
 /// ## Example
@@ -528,7 +532,8 @@ pub struct BlockStatement {
 }
 
 /// An expression evaluated for its effect, whose value, if any, is discarded. It ends with a
-/// `;`, which its span covers, except when its expression is an `IfExpression`.
+/// `;`, which its span covers, except when its expression is an `IfExpression` or a
+/// `MatchExpression`.
 ///
 /// ## Example
 /// ```skank
@@ -749,6 +754,50 @@ pub struct IfExpression {
     /// A `BlockStatement` for `else { ... }`, or an `IfExpression` for `else if`.
     /// [`NodeIndex::NULL`] when there is no `else`.
     pub alternate: NodeIndex,
+}
+
+/// A `match`, which runs the body of the first arm with a pattern that the discriminant
+/// equals, as `==` compares them. Its arms must cover every value. Like an [`IfExpression`],
+/// it is a statement that takes no `;`, or produces the value of the arm that runs. Its span
+/// covers the braces.
+///
+/// ## Example
+/// ```skank
+/// match a { 1, 2 => true, _ => false }
+/// //    ^ discriminant
+/// //        ^^^^^^^^^^^^ arms[0]
+/// //                      ^^^^^^^^^^ arms[1]
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchExpression {
+    /// Any expression. It is never a struct literal, unless parenthesized, because the `{`
+    /// after a name would be taken for the start of the arms.
+    pub discriminant: NodeIndex,
+    /// `MatchArm`s, in source order.
+    pub arms: IndexRange,
+}
+
+/// An arm of a [`MatchExpression`], which runs its body when the discriminant equals one of
+/// its patterns.
+///
+/// ## Example
+/// ```skank
+/// match a { 1, -2 => true, rest => rest > 0 }
+/// //        ^ patterns[0]
+/// //           ^^ patterns[1]
+/// //                 ^^^^ body
+/// //                       ^^^^ patterns[0] of the next arm
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchArm {
+    /// An `IntegerLiteral` or `FloatLiteral`, a `UnaryExpression` that negates one, a
+    /// `StringLiteral` or a `BooleanLiteral`, each matching the value it spells. Or a
+    /// `WildcardPattern`, or a `BindingIdentifier` that declares a variable holding the value,
+    /// which match any value and are the only pattern of their arm.
+    pub patterns: IndexRange,
+    /// A `BlockStatement`, whose tail is the value of the arm, or any other expression, which
+    /// is the value.
+    pub body: NodeIndex,
 }
 
 /// A function call, with arguments passed by position.

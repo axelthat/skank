@@ -236,8 +236,9 @@ impl SymbolId {
 /// A declared name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Symbol {
-    /// The node that declares the symbol: a `VariableDeclaration`, a `FormalParameter`, a
-    /// `SelfParameter`, a `FunctionDeclaration` or a `StructDeclaration`, as given by `kind`.
+    /// The node that declares the symbol: a `VariableDeclaration` or the `MatchArm` of a name
+    /// pattern, a `FormalParameter`, a `SelfParameter`, a `FunctionDeclaration` or a
+    /// `StructDeclaration`, as given by `kind`.
     pub declaration: NodeIndex,
     pub kind: SymbolKind,
     /// Whether the symbol can be assigned to, which only a `let mut` variable can, or whose

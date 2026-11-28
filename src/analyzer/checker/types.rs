@@ -36,6 +36,9 @@ impl Checker<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfExpression(_)
+            | Node::MatchExpression(_)
+            | Node::MatchArm(_)
+            | Node::WildcardPattern
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)

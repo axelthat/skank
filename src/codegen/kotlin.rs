@@ -3,9 +3,9 @@ use std::fmt::Write;
 use crate::analyzer::{Semantic, StructId, Type};
 use crate::ast::{
     AssignmentExpression, AssignmentOperator, BinaryExpression, BinaryOperator, CallExpression,
-    DoWhileStatement, FunctionDeclaration, IfExpression, MemberExpression, Node, NodeIndex,
-    ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression, UnaryOperator,
-    VariableDeclaration, WhileStatement,
+    DoWhileStatement, FunctionDeclaration, IfExpression, MatchExpression, MemberExpression, Node,
+    NodeIndex, ReturnStatement, StringInterpolation, StructExpression, Tree, UnaryExpression,
+    UnaryOperator, VariableDeclaration, WhileStatement,
 };
 
 use super::{Destination, INDENT};
@@ -25,6 +25,7 @@ pub(super) fn generate(tree: &Tree<'_>, semantic: &Semantic) -> String {
         output: String::with_capacity(tree.source().len()),
         depth: 0,
         receiver: "this",
+        matches: 0,
     };
     let mut first = true;
     for &declaration in tree.children(program.body) {
@@ -60,6 +61,9 @@ struct Kotlin<'a, 'source> {
     /// What `self` is emitted as in the current method: `this`, or the method's copy of it,
     /// see [`super::copies_self`].
     receiver: &'static str,
+    /// The number of `match`es that have a copy of their discriminant so far, which numbers
+    /// the next one, see [`super::MATCH_SUBJECT`].
+    matches: u32,
 }
 
 impl Kotlin<'_, '_> {
@@ -277,8 +281,11 @@ impl Kotlin<'_, '_> {
     /// Emits the tail of a block on lines of its own, sending its value to `destination`.
     fn emit_tail(&mut self, tail: NodeIndex, destination: Destination) {
         self.emit_indent();
-        if let Node::IfExpression(expression) = *self.tree.node(tail) {
-            self.emit_if(expression, destination);
+        if matches!(
+            self.tree.node(tail),
+            Node::IfExpression(_) | Node::MatchExpression(_)
+        ) {
+            self.emit_block_like(tail, destination);
             self.output.push('\n');
             return;
         }
@@ -359,24 +366,29 @@ impl Kotlin<'_, '_> {
             | Node::BinaryExpression(_)
             | Node::UnaryExpression(_)
             | Node::ParenthesizedExpression(_)
-            | Node::IfExpression(_) => unreachable!("not a statement: {node:?}"),
+            | Node::IfExpression(_)
+            | Node::MatchExpression(_)
+            | Node::MatchArm(_)
+            | Node::WildcardPattern => unreachable!("not a statement: {node:?}"),
         }
         self.output.push('\n');
     }
 
     /// Emits the expression of an expression statement, without a line break after it. An `if`
-    /// is emitted as a statement, and so is an assignment of the value of an `if`, which
+    /// or `match` is emitted as a statement, and so is an assignment of the value of one, which
     /// assigns in each branch, see [`Destination`].
     fn emit_expression_statement(&mut self, expression: NodeIndex) {
         match *self.tree.node(expression) {
-            Node::IfExpression(statement) => self.emit_if(statement, Destination::Discard),
+            Node::IfExpression(_) | Node::MatchExpression(_) => {
+                self.emit_block_like(expression, Destination::Discard);
+            }
             Node::AssignmentExpression(assignment) => match *self.tree.node(assignment.value) {
-                Node::IfExpression(value) => {
+                Node::IfExpression(_) | Node::MatchExpression(_) => {
                     let destination = Destination::Assign {
                         target: assignment.target,
                         operator: assignment.operator,
                     };
-                    self.emit_if(value, destination);
+                    self.emit_block_like(assignment.value, destination);
                 }
                 _ => self.emit_assignment_expression(assignment),
             },
@@ -386,14 +398,17 @@ impl Kotlin<'_, '_> {
 
     /// Emits a variable declaration, without a line break after it.
     ///
-    /// A variable initialized by an `if` is declared without a value, with its type, and each
+    /// A variable initialized by an `if` or `match` is declared without a value, with its type, and each
     /// branch of the `if` after it initializes it, see [`Destination`]. Kotlin accepts this for
     /// a `val` too, as each path initializes it once.
     fn emit_variable_declaration(&mut self, declaration: VariableDeclaration) {
         self.output
             .push_str(if declaration.mutable { "var " } else { "val " });
         self.emit_name(declaration.binding);
-        let Node::IfExpression(init) = *self.tree.node(declaration.init) else {
+        if !matches!(
+            self.tree.node(declaration.init),
+            Node::IfExpression(_) | Node::MatchExpression(_)
+        ) {
             if !declaration.type_annotation.is_null() {
                 self.output.push_str(": ");
                 self.emit_type(declaration.type_annotation);
@@ -401,13 +416,16 @@ impl Kotlin<'_, '_> {
             self.output.push_str(" = ");
             self.emit_value(declaration.init);
             return;
-        };
+        }
         let symbol = self.semantic.node_symbol(declaration.binding);
         self.output.push_str(": ");
         self.emit_value_type(self.semantic.symbol_type(symbol));
         self.output.push('\n');
         self.emit_indent();
-        self.emit_if(init, Destination::Initialize(declaration.binding));
+        self.emit_block_like(
+            declaration.init,
+            Destination::Initialize(declaration.binding),
+        );
     }
 
     /// Emits an `if`, without a line break after its last brace, sending the value of each
@@ -425,6 +443,105 @@ impl Kotlin<'_, '_> {
             Node::IfExpression(alternate) => self.emit_if(alternate, destination),
             _ => self.emit_block_into(expression.alternate, destination, None),
         }
+    }
+
+    /// Emits the `if` or `match` at `node`, without a line break after its last brace, sending
+    /// the value of each branch to `destination`.
+    fn emit_block_like(&mut self, node: NodeIndex, destination: Destination) {
+        match *self.tree.node(node) {
+            Node::IfExpression(expression) => self.emit_if(expression, destination),
+            Node::MatchExpression(expression) => self.emit_match(expression, destination),
+            _ => unreachable!("neither an if nor a match: {node:?}"),
+        }
+    }
+
+    /// Emits a `match` as an `if` chain, without a line break after its last brace, sending
+    /// the value of each arm to `destination`. The chain tests the discriminant against each
+    /// pattern with `==`, which compares two Doubles as
+    /// IEEE 754 does when both are typed as Double, as skank's `==` does, rather than with the target's own
+    /// matching construct, which may compare differently.
+    ///
+    /// The discriminant is read where it is when it is a name. Anything else is evaluated once,
+    /// into a copy declared before the chain, see [`super::MATCH_SUBJECT`]. The analyzer
+    /// requires the arms to cover every value, so the last arm runs whenever no other does: it
+    /// is the `else` of the chain, or a `run` block, whose lambda is inlined, so a `return`, `break` or
+    /// `continue` in it acts on the code around it, when it is the only arm. A name
+    /// pattern declares its variable at the start of its arm.
+    fn emit_match(&mut self, expression: MatchExpression, destination: Destination) {
+        let tree = self.tree;
+        // The text of the discriminant, emitted once and then copied into every test.
+        let subject = match *tree.node(expression.discriminant) {
+            Node::IdentifierReference => {
+                let start = self.output.len();
+                self.emit_expression(expression.discriminant);
+                self.output.split_off(start)
+            }
+            _ => {
+                let name = format!("{}{}", super::MATCH_SUBJECT, self.matches);
+                self.matches += 1;
+                self.output.push_str("val ");
+                self.output.push_str(&name);
+                self.output.push_str(" = ");
+                self.emit_expression(expression.discriminant);
+                self.output.push('\n');
+                self.emit_indent();
+                name
+            }
+        };
+
+        let arms = tree.children(expression.arms);
+        for (position, &arm) in arms.iter().enumerate() {
+            let arm = super::match_arm(tree, arm);
+            let patterns = tree.children(arm.patterns);
+            if position > 0 {
+                self.output.push_str(" else ");
+            }
+            if position + 1 < arms.len() {
+                self.output.push_str("if (");
+                for (index, &pattern) in patterns.iter().enumerate() {
+                    if index > 0 {
+                        self.output.push_str(" || ");
+                    }
+                    self.output.push_str(&subject);
+                    self.output.push_str(" == ");
+                    self.emit_expression(pattern);
+                }
+                self.output.push_str(") ");
+            } else if position == 0 {
+                self.output.push_str("run ");
+            }
+
+            let prologue = match *tree.node(patterns[0]) {
+                Node::BindingIdentifier => {
+                    let start = self.output.len();
+                    self.emit_name(patterns[0]);
+                    let binding = self.output.split_off(start);
+                    Some(format!("val {binding} = {subject}"))
+                }
+                _ => None,
+            };
+            self.emit_arm_body(arm.body, destination, prologue.as_deref());
+        }
+    }
+
+    /// Emits the body of a `match` arm in braces, after the `prologue` line, if any, sending
+    /// its value to `destination`. A body that is not a block is the tail of the braces.
+    fn emit_arm_body(&mut self, body: NodeIndex, destination: Destination, prologue: Option<&str>) {
+        if let Node::BlockStatement(_) = *self.tree.node(body) {
+            self.emit_block_into(body, destination, prologue);
+            return;
+        }
+        self.output.push_str("{\n");
+        self.depth += 1;
+        if let Some(prologue) = prologue {
+            self.emit_indent();
+            self.output.push_str(prologue);
+            self.output.push('\n');
+        }
+        self.emit_tail(body, destination);
+        self.depth -= 1;
+        self.emit_indent();
+        self.output.push('}');
     }
 
     fn emit_loop(&mut self, node: NodeIndex) {
@@ -461,12 +578,15 @@ impl Kotlin<'_, '_> {
     }
 
     /// Emits a `return`, without a line break after it. One that returns the value of an `if`
-    /// returns in each branch, see [`Destination`].
+    /// or `match` returns in each branch, see [`Destination`].
     fn emit_return_statement(&mut self, statement: ReturnStatement) {
         if !statement.argument.is_null()
-            && let Node::IfExpression(argument) = *self.tree.node(statement.argument)
+            && matches!(
+                self.tree.node(statement.argument),
+                Node::IfExpression(_) | Node::MatchExpression(_)
+            )
         {
-            self.emit_if(argument, Destination::Return);
+            self.emit_block_like(statement.argument, Destination::Return);
             return;
         }
         self.output.push_str("return");
@@ -615,6 +735,9 @@ impl Kotlin<'_, '_> {
             | Node::ReturnStatement(_)
             | Node::ExpressionStatement(_)
             | Node::IfExpression(_)
+            | Node::MatchExpression(_)
+            | Node::MatchArm(_)
+            | Node::WildcardPattern
             | Node::WhileStatement(_)
             | Node::DoWhileStatement(_)
             | Node::LabeledStatement(_)
@@ -678,8 +801,14 @@ impl Kotlin<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.emit_expression(expression.expression)
             }
-            // An `if` is emitted as a statement, see Destination.
-            Node::IfExpression(_) => unreachable!("an `if` is not emitted as an expression"),
+            // An `if` or `match` is emitted as a statement, see Destination, and a pattern as
+            // part of the `if` chain of its `match`.
+            Node::IfExpression(_) | Node::MatchExpression(_) => {
+                unreachable!("an `if` or `match` is not emitted as an expression")
+            }
+            Node::MatchArm(_) | Node::WildcardPattern => {
+                unreachable!("not an expression: {node:?}")
+            }
             Node::Program(_)
             | Node::FunctionDeclaration(_)
             | Node::FormalParameters(_)

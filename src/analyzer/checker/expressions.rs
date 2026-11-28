@@ -1,8 +1,8 @@
 use super::{Checker, Usage};
 use crate::analyzer::semantic::{SymbolKind, Type};
 use crate::ast::{
-    BinaryExpression, BinaryOperator, IfExpression, Node, NodeIndex, StringInterpolation,
-    UnaryExpression, UnaryOperator,
+    BinaryExpression, BinaryOperator, Node, NodeIndex, StringInterpolation, UnaryExpression,
+    UnaryOperator,
 };
 
 impl Checker<'_, '_> {
@@ -28,7 +28,9 @@ impl Checker<'_, '_> {
             Node::ParenthesizedExpression(expression) => {
                 self.check_expression(expression.expression)
             }
-            Node::IfExpression(expression) => self.check_misplaced_if(node, expression),
+            Node::IfExpression(_) | Node::MatchExpression(_) => {
+                self.check_misplaced_block_like(node)
+            }
             Node::Program(_)
             | Node::StructDeclaration(_)
             | Node::FieldDeclaration(_)
@@ -54,23 +56,43 @@ impl Checker<'_, '_> {
             | Node::Float64Type
             | Node::BoolType
             | Node::StringType
-            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+            | Node::StringSegment
+            | Node::MatchArm(_)
+            | Node::WildcardPattern => unreachable!("not an expression: {node:?}"),
         };
         self.semantic.set_node_type(node, expression_type);
         expression_type
     }
 
-    /// Reports the `if` at `node`, which is used as a value where not every target can produce
-    /// one from it, see [`Checker::check_if_expression`]. It is still checked as a value, so the
-    /// mistakes in it are reported too, and typed as an error.
-    fn check_misplaced_if(&mut self, node: NodeIndex, expression: IfExpression) -> Type {
-        self.check_if(node, expression, Usage::Value);
+    /// Reports the `if` or `match` at `node`, which is used as a value where not every target
+    /// can produce one from it, see [`Checker::check_block_like`]. It is still checked as a
+    /// value, so the mistakes in it are reported too, and typed as an error.
+    fn check_misplaced_block_like(&mut self, node: NodeIndex) -> Type {
+        let (construct, help) = match *self.tree.node(node) {
+            Node::IfExpression(expression) => {
+                self.check_if(node, expression, Usage::Value);
+                (
+                    "An `if`",
+                    "Assign the value of the `if` to a variable first",
+                )
+            }
+            Node::MatchExpression(expression) => {
+                self.check_match(node, expression, Usage::Value);
+                (
+                    "A `match`",
+                    "Assign the value of the `match` to a variable first",
+                )
+            }
+            _ => unreachable!("neither an if nor a match: {node:?}"),
+        };
         self.report(
             self.tree.span(node),
-            "An `if` can only produce a value as the initializer of a variable, the value of an \
-             assignment, the argument of a `return`, or the last expression of a block"
-                .to_owned(),
-            Some("Assign the value of the `if` to a variable first"),
+            format!(
+                "{construct} can only produce a value as the initializer of a variable, the \
+                 value of an assignment, the argument of a `return`, or the last expression of \
+                 a block"
+            ),
+            Some(help),
         );
         Type::Error
     }

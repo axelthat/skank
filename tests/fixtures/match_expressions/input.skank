@@ -1,0 +1,128 @@
+// A `match` runs the arm of the first pattern that equals its value, as `==` compares them.
+// skank has no output yet, so this checks that every target compiles and runs the matches.
+struct Counter { n: Float64 }
+
+impl Counter {
+    fn next(&mut self) -> Float64 {
+        self.n += 1;
+        self.n
+    }
+}
+
+// an arm can list several patterns, and `_` matches every other value
+fn small(a: Float64) -> Bool {
+    match a {
+        1, 2, 3 => true,
+        _ => false
+    }
+}
+
+// `0` matches `-0`, as `0 == -0`
+fn zero(a: Float64) -> String {
+    match a { 0 => "zero", -1.5 => "negative", _ => "other" }
+}
+
+// strings are equal when they hold the same Unicode scalars, so the precomposed and the
+// decomposed `é` are different strings
+fn accent(s: String) -> String {
+    match s {
+        "\u{e9}" => "precomposed",
+        "e\u{301}" => "decomposed",
+        "a\n", "\"" => "escaped",
+        _ => "neither",
+    }
+}
+
+// a Bool is covered by `true` and `false`
+fn yesNo(b: Bool) -> String {
+    match b { true => "yes", false => "no" }
+}
+
+// a name matches every other value and holds it, and an arm can produce the value of a
+// nested `match`
+fn grade(score: Float64) -> String {
+    match score {
+        100 => "perfect",
+        90, 95 => "great",
+        rest => match rest > 50 { true => "pass", false => "fail" },
+    }
+}
+
+// a block arm ends with its value, or jumps
+fn early(a: Float64) -> Float64 {
+    match a {
+        0 => { return 0; }
+        _ => {
+            let doubled = a * 2;
+            doubled + 1
+        }
+    }
+}
+
+// a `match` whose every arm returns is a statement
+fn allReturn(a: Float64) -> Float64 {
+    match a {
+        0 => { return 0; }
+        _ => { return 1; }
+    }
+}
+
+fn returned(a: Float64) -> String {
+    return match a { 1 => "one", _ => "many" };
+}
+
+// an arm of a `match` that produces a value can jump instead
+fn loops() -> Float64 {
+    let mut total = 0;
+    let mut i = 0;
+    outer: while i < 10 {
+        i += 1;
+        let step = match i {
+            2 => { continue; }
+            7 => { break outer; }
+            n => n * 10
+        };
+        total += step;
+    }
+    total
+}
+
+fn nothing() {}
+
+fn main() {
+    let a = 1;
+    let result = match a {
+        1, -2.5 => true,
+        rest => {
+            let doubled = rest * 2;
+            doubled > 10
+        }
+    };
+    let annotated: String = match a { 1 => "one", _ => "other" };
+
+    // the value of a `match` can be assigned, also with a compound operator
+    let mut c = 0;
+    c = match a { 1 => 10, _ => 20 };
+    c += match a { 1 => if a > 0 { 1 } else { 2 }, _ => match a { _ => 3 } };
+
+    // the discriminant is evaluated once
+    let mut counter = Counter { n: 0 };
+    let picked = match counter.next() { 1 => "first", 2 => "second", _ => "later" };
+    let count = counter.n;
+
+    // a Bool variable initialized with a literal can still be matched against both values
+    let flag = true;
+    let bit = match flag { false => 0, true => 1 };
+
+    // a `match` statement discards no value, and takes no `;`
+    match a > 1 {
+        true => { nothing(); }
+        false => nothing(),
+    }
+    match a { _ => {} }
+
+    let texts = zero(-0) + accent("e\u{301}") + yesNo(false) + grade(60) + returned(2);
+    let values = early(3) + allReturn(0) + loops();
+    let answer = small(2);
+    nothing()
+}

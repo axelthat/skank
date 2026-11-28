@@ -46,6 +46,7 @@ impl Binder<'_, '_> {
                 self.bind_expression(expression.expression);
             }
             Node::IfExpression(expression) => self.bind_if_expression(expression),
+            Node::MatchExpression(expression) => self.bind_match_expression(expression),
             Node::IntegerLiteral
             | Node::FloatLiteral
             | Node::BooleanLiteral
@@ -83,7 +84,9 @@ impl Binder<'_, '_> {
             | Node::Float64Type
             | Node::BoolType
             | Node::StringType
-            | Node::StringSegment => unreachable!("not an expression: {node:?}"),
+            | Node::StringSegment
+            | Node::MatchArm(_)
+            | Node::WildcardPattern => unreachable!("not an expression: {node:?}"),
         }
     }
 

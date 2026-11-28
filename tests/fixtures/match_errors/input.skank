@@ -1,0 +1,64 @@
+struct Point { x: Float64 }
+
+fn nothing() {}
+
+fn identity(a: Float64) -> Float64 { a }
+
+// a `match` covers every value, with an arm that matches every other value, or with both
+// `true` and `false` for a Bool
+fn uncovered(a: Float64) -> Float64 {
+    match a { 1 => 1, 2 => 2 }
+}
+
+fn onlyTrue(b: Bool) -> Float64 {
+    match b { true => 1 }
+}
+
+// every arm produces a value of the type of the first
+fn mismatched(a: Float64) -> Float64 {
+    match a { 1 => 1, _ => "one" }
+}
+
+// a function whose last `match` only returns in some arms does not return on every path
+fn returnsInOneArm(a: Float64) -> Float64 {
+    match a {
+        1 => { return 1; }
+        _ => { nothing(); }
+    }
+}
+
+fn main() {
+    let a = 1;
+    let p = Point { x: 1 };
+
+    // only a Float64, String or Bool can be matched, and every pattern must be of its type
+    match p { _ => {} }
+    match nothing() { _ => {} }
+    match a { "one" => {}, true => {}, _ => {} }
+
+    // a pattern that repeats an earlier one, or an arm after one that matches every value,
+    // can never run
+    match a { 1, 1.0 => {}, -0, 0 => {}, _ => {} }
+    match "s" { "\u{61}", "a" => {}, _ => {} }
+    match a { _ => {}, 1 => {}, rest => {} }
+
+    // the value of an arm that is not used must be discarded
+    match a { 1 => 2, _ => {} }
+
+    // an arm of a `match` that produces a value must produce one
+    let missing = match a { 1 => 2, _ => { nothing(); } };
+    let void = match a { 1 => nothing(), _ => 2 };
+    let jumps = match a { 1 => { return; } _ => { return; } };
+    let mut assigned = 0;
+    assigned = match a { 1 => 1, _ => "two" };
+
+    // a `match` produces a value only as an initializer, an assigned value, a returned value,
+    // or the tail of a block
+    let call = identity(match a { _ => 1 });
+    let operand = 1 + match a { _ => 1 };
+
+    // a name pattern is only visible in its arm, and cannot reuse a name in scope
+    match a { rest => { nothing(); } }
+    let after = rest;
+    match a { a => {} }
+}
