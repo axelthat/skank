@@ -439,6 +439,10 @@ impl TypeScript<'_, '_> {
             AssignmentOperator::MultiplyAssign => " *= ",
             AssignmentOperator::DivideAssign => " /= ",
             AssignmentOperator::RemainderAssign => " %= ",
+            // converts both operands as ToInt32, as skank does, see emit_binary_expression
+            AssignmentOperator::BitwiseAndAssign => " &= ",
+            AssignmentOperator::BitwiseOrAssign => " |= ",
+            AssignmentOperator::BitwiseXorAssign => " ^= ",
         });
         self.emit_value(expression.value);
     }
@@ -695,6 +699,11 @@ impl TypeScript<'_, '_> {
             BinaryOperator::GreaterThanEqual => " >= ",
             BinaryOperator::LogicalAnd => " && ",
             BinaryOperator::LogicalOr => " || ",
+            // The bitwise operators convert their operands to 32-bit signed integers as the
+            // runtime's toInt32 does, which is ECMAScript's ToInt32, so they need no runtime.
+            BinaryOperator::BitwiseAnd => " & ",
+            BinaryOperator::BitwiseOr => " | ",
+            BinaryOperator::BitwiseXor => " ^ ",
         });
         self.emit_operand(expression.right);
     }
@@ -779,6 +788,8 @@ impl TypeScript<'_, '_> {
                     .then_some("number")
                 }
                 UnaryOperator::LogicalNot => Some("boolean"),
+                // `~1` has the plain type `number`, unlike `-1`.
+                UnaryOperator::BitwiseNot => None,
             },
             Node::BinaryExpression(expression) => matches!(
                 expression.operator,
@@ -808,6 +819,7 @@ impl TypeScript<'_, '_> {
         self.output.push_str(match expression.operator {
             UnaryOperator::Negate => "-",
             UnaryOperator::LogicalNot => "!",
+            UnaryOperator::BitwiseNot => "~",
         });
         self.emit_operand(expression.argument);
     }

@@ -1,0 +1,85 @@
+error: Comparison operators cannot be chained
+  --> input.skank:10:27
+   |
+10 |     let i = 1 & 2 < 3 | 4 < 5;
+   |                           ^
+   = help: Split the comparison in two, such as `a < b && b < c`
+
+error: Cannot find `z` in this scope
+  --> input.skank:11:14
+   |
+11 |     let j = ~z;
+   |              ^
+
+error: Operator `&` cannot be applied to types `Bool` and `Bool`
+ --> input.skank:2:13
+  |
+2 |     let a = true & false;
+  |             ^^^^^^^^^^^^
+
+error: Operator `|` cannot be applied to types `String` and `String`
+ --> input.skank:3:13
+  |
+3 |     let b = "a" | "b";
+  |             ^^^^^^^^^
+
+error: Operator `^` cannot be applied to types `Float64` and `Bool`
+ --> input.skank:4:13
+  |
+4 |     let c = 1 ^ true;
+  |             ^^^^^^^^
+
+error: Operator `~` cannot be applied to type `Bool`
+ --> input.skank:5:13
+  |
+5 |     let d = ~true;
+  |             ^^^^^
+
+error: Operator `~` cannot be applied to type `String`
+ --> input.skank:6:13
+  |
+6 |     let e = ~"text";
+  |             ^^^^^^^
+
+error: Operator `!` cannot be applied to type `Float64`
+ --> input.skank:7:13
+  |
+7 |     let f = !1 & 2;
+  |             ^^
+
+error: Type `Float64` is not assignable to type `Bool`
+ --> input.skank:8:19
+  |
+8 |     let g: Bool = 1 | 2;
+  |                   ^^^^^
+
+error: Operator `~` cannot be applied to type `Bool`
+ --> input.skank:9:13
+  |
+9 |     let h = ~(1 < 2);
+  |             ^^^^^^^^
+
+error: Operator `&=` cannot be applied to types `Float64` and `Bool`
+  --> input.skank:13:5
+   |
+13 |     k &= true;
+   |     ^^^^^^^^^
+
+error: Operator `|=` cannot be applied to types `String` and `String`
+  --> input.skank:15:5
+   |
+15 |     l |= "b";
+   |     ^^^^^^^^
+
+error: Operator `^=` cannot be applied to types `Bool` and `Bool`
+  --> input.skank:17:5
+   |
+17 |     m ^= true;
+   |     ^^^^^^^^^
+
+error: Cannot assign to `n`, because it is not mutable
+  --> input.skank:19:5
+   |
+19 |     n &= 2;
+   |     ^
+   = help: Declare the variable with `let mut`

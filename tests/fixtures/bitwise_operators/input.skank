@@ -1,0 +1,57 @@
+struct Flags {
+    bits: Float64,
+}
+
+fn mask(value: Float64, bits: Float64) -> Float64 {
+    return value & bits;
+}
+
+fn main() {
+    let a = 12;
+    let b = 10;
+
+    // every operator
+    let and = a & b;
+    let or = a | b;
+    let xor = a ^ b;
+    let not = ~a;
+
+    // `&` binds more tightly than `^`, and `^` than `|`, all between `+` and comparisons
+    let mixed = a | b ^ a & b;
+    let grouped = ((a | b) ^ a) & b;
+    let sum = a + 1 & b * 2;
+    let compared = a & b == 8 && a | b != 0;
+    let chained = 1 ^ 2 ^ 3;
+
+    // prefix operators, which Swift would read as one operator if written together
+    let not_not = ~~a;
+    let negated = -~a + ~-b;
+    let logical = !(~a < 0);
+    let called = ~mask(a, b) | mask(~a, ~b);
+
+    // values that Swift's Int32(_:) would trap on and Kotlin's toInt would clamp
+    let fraction = 7.9 & -7.9;
+    let large = 2147483648 | 0;
+    let larger = 99999999999999999999 ^ 4294967297;
+    let zero = 0;
+    let infinite = ~(1 / zero);
+    let not_a_number = (zero / zero) | 1;
+
+    // operands that TypeScript gives literal types, which it rejects in `===`
+    let literals = ~1 == ~2;
+    let operations = (1 & 2) != (1 | 2);
+
+    // compound assignments, to a variable and to a field
+    let mut x = 255;
+    x &= b | 1;
+    x |= ~x;
+    x ^= x & 3;
+    let mut flags = Flags { bits: 0 };
+    flags.bits |= 4;
+    flags.bits ^= ~flags.bits & 6;
+    flags.bits &= mask(flags.bits, 12);
+
+    // names that a target reserves
+    let init = a & 1;
+    let fun = init | ~init;
+}

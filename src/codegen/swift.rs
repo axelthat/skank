@@ -387,9 +387,27 @@ impl Swift<'_, '_> {
                 self.output.push(')');
                 return;
             }
+            AssignmentOperator::BitwiseAndAssign => {
+                return self.emit_bitwise_assignment(expression, "&");
+            }
+            AssignmentOperator::BitwiseOrAssign => {
+                return self.emit_bitwise_assignment(expression, "|");
+            }
+            AssignmentOperator::BitwiseXorAssign => {
+                return self.emit_bitwise_assignment(expression, "^");
+            }
         };
         self.output.push_str(operator);
         self.emit_expression(expression.value);
+    }
+
+    /// Emits the rest of `target = target operator value`, after the target, for a compound
+    /// bitwise assignment. Double has no `&=`, `|=` or `^=`, see
+    /// [`Swift::emit_bitwise_expression`]. The target is a name or a field, which reads the
+    /// same when emitted twice.
+    fn emit_bitwise_assignment(&mut self, expression: AssignmentExpression, operator: &str) {
+        self.output.push_str(" = ");
+        self.emit_bitwise_expression(expression.target, operator, expression.value);
     }
 
     /// Emits a call. The callee is a name, or a member access that names a method.
@@ -618,6 +636,11 @@ impl Swift<'_, '_> {
             BinaryOperator::GreaterThanEqual => ">=",
             BinaryOperator::LogicalAnd => "&&",
             BinaryOperator::LogicalOr => "||",
+            BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr | BinaryOperator::BitwiseXor => {
+                let operator = bitwise_operator(expression.operator).expect("a bitwise operator");
+                self.emit_bitwise_expression(expression.left, operator, expression.right);
+                return;
+            }
         };
         self.emit_operand(expression.left);
         self.output.push(' ');
@@ -679,14 +702,81 @@ impl Swift<'_, '_> {
         }
     }
 
+    /// Emits `left operator right` for a bitwise `operator` of Swift, `&`, `|` or `^`. Double
+    /// has none, so the operation is on Int32 operands, see [`Swift::emit_int32`], and its
+    /// result is converted back to Double.
+    fn emit_bitwise_expression(&mut self, left: NodeIndex, operator: &str, right: NodeIndex) {
+        self.output.push_str("Double(");
+        self.emit_int32_operation(left, operator, right);
+        self.output.push(')');
+    }
+
+    fn emit_int32_operation(&mut self, left: NodeIndex, operator: &str, right: NodeIndex) {
+        self.emit_int32(left);
+        self.output.push(' ');
+        self.output.push_str(operator);
+        self.output.push(' ');
+        self.emit_int32(right);
+    }
+
+    /// Emits the Float64 at `node` as an Int32, converted by the runtime's `toInt32`, which
+    /// wraps it as ECMAScript does where Swift's `Int32(_:)` would trap. A bitwise operation is
+    /// emitted on Int32 operands as it is instead, since converting its Int32 result to Double
+    /// and back would give the same Int32. It is wrapped in parentheses, which spell out the
+    /// grouping of the skank tree, see [`super::operand`], and keep `~` from joining another
+    /// `~` into the single operator `~~`.
+    fn emit_int32(&mut self, node: NodeIndex) {
+        let (node, _) = super::operand(self.tree, node);
+        match *self.tree.node(node) {
+            Node::BinaryExpression(expression)
+                if let Some(operator) = bitwise_operator(expression.operator) =>
+            {
+                self.output.push('(');
+                self.emit_int32_operation(expression.left, operator, expression.right);
+                self.output.push(')');
+            }
+            Node::UnaryExpression(expression)
+                if expression.operator == UnaryOperator::BitwiseNot =>
+            {
+                self.output.push_str("(~");
+                self.emit_int32(expression.argument);
+                self.output.push(')');
+            }
+            _ => {
+                self.uses_runtime = true;
+                self.output.push_str("skank.toInt32(");
+                self.emit_expression(node);
+                self.output.push(')');
+            }
+        }
+    }
+
     fn emit_unary_expression(&mut self, expression: UnaryExpression) {
+        // `~` is a bitwise operator, which Double lacks, see emit_bitwise_expression.
+        if expression.operator == UnaryOperator::BitwiseNot {
+            self.output.push_str("Double(~");
+            self.emit_int32(expression.argument);
+            self.output.push(')');
+            return;
+        }
         // A nested negation is parenthesized by emit_operand, so `- -1` never becomes `--1`,
         // which Kotlin and TypeScript read as a decrement and Swift rejects as `- -1`.
         self.output.push_str(match expression.operator {
             UnaryOperator::Negate => "-",
             UnaryOperator::LogicalNot => "!",
+            UnaryOperator::BitwiseNot => unreachable!("emitted above"),
         });
         self.emit_operand(expression.argument);
+    }
+}
+
+/// The Swift operator on Int32 for a bitwise binary `operator`, or `None` for any other.
+fn bitwise_operator(operator: BinaryOperator) -> Option<&'static str> {
+    match operator {
+        BinaryOperator::BitwiseAnd => Some("&"),
+        BinaryOperator::BitwiseOr => Some("|"),
+        BinaryOperator::BitwiseXor => Some("^"),
+        _ => None,
     }
 }
 

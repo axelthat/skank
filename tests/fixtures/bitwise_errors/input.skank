@@ -1,0 +1,20 @@
+fn main() {
+    let a = true & false;
+    let b = "a" | "b";
+    let c = 1 ^ true;
+    let d = ~true;
+    let e = ~"text";
+    let f = !1 & 2;
+    let g: Bool = 1 | 2;
+    let h = ~(1 < 2);
+    let i = 1 & 2 < 3 | 4 < 5;
+    let j = ~z;
+    let mut k = 1;
+    k &= true;
+    let mut l = "a";
+    l |= "b";
+    let mut m = false;
+    m ^= true;
+    let n = 1;
+    n &= 2;
+}

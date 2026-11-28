@@ -1,0 +1,57 @@
+error: Expected an expression, but found `;`
+ --> input.skank:2:16
+  |
+2 |     let a = 1 |;
+  |                ^
+
+error: skank has no references
+ --> input.skank:3:13
+  |
+3 |     let b = & 1;
+  |             ^
+  = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected an expression, but found `^`
+ --> input.skank:4:13
+  |
+4 |     let c = ^ 1;
+  |             ^
+
+error: Expected an expression, but found `;`
+ --> input.skank:5:14
+  |
+5 |     let d = ~;
+  |              ^
+
+error: skank has no references
+ --> input.skank:6:17
+  |
+6 |     let e = 1 & & 2;
+  |                 ^
+  = help: `&` can only be used before `self`, as in `&self` or `&mut self`
+
+error: Expected `;` after the variable declaration, but found `~`
+ --> input.skank:7:15
+  |
+7 |     let f = 1 ~ 2;
+  |               ^
+
+error: Expected `)` to close the parenthesized expression, but found `;`
+ --> input.skank:8:19
+  |
+8 |     let g = (1 | 2;
+  |                   ^
+
+error: Invalid assignment target
+ --> input.skank:9:5
+  |
+9 |     1 | 2 &= 3;
+  |     ^^^^^
+  = help: Only a variable or a field can be assigned to
+
+error: Invalid assignment target
+  --> input.skank:10:5
+   |
+10 |     ~a |= 1;
+   |     ^^
+   = help: Only a variable or a field can be assigned to

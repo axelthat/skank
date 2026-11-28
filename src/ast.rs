@@ -368,6 +368,12 @@ pub enum AssignmentOperator {
     DivideAssign,
     /// `%=`
     RemainderAssign,
+    /// `&=`
+    BitwiseAndAssign,
+    /// `|=`
+    BitwiseOrAssign,
+    /// `^=`
+    BitwiseXorAssign,
 }
 
 impl AssignmentOperator {
@@ -380,6 +386,9 @@ impl AssignmentOperator {
             TokenKind::StarAssign => AssignmentOperator::MultiplyAssign,
             TokenKind::SlashAssign => AssignmentOperator::DivideAssign,
             TokenKind::PercentAssign => AssignmentOperator::RemainderAssign,
+            TokenKind::AmpersandAssign => AssignmentOperator::BitwiseAndAssign,
+            TokenKind::PipeAssign => AssignmentOperator::BitwiseOrAssign,
+            TokenKind::CaretAssign => AssignmentOperator::BitwiseXorAssign,
             _ => unreachable!("not an assignment operator: {kind:?}"),
         }
     }
@@ -393,6 +402,9 @@ impl AssignmentOperator {
             AssignmentOperator::MultiplyAssign => TokenKind::StarAssign,
             AssignmentOperator::DivideAssign => TokenKind::SlashAssign,
             AssignmentOperator::RemainderAssign => TokenKind::PercentAssign,
+            AssignmentOperator::BitwiseAndAssign => TokenKind::AmpersandAssign,
+            AssignmentOperator::BitwiseOrAssign => TokenKind::PipeAssign,
+            AssignmentOperator::BitwiseXorAssign => TokenKind::CaretAssign,
         }
     }
 }
@@ -608,6 +620,12 @@ pub enum BinaryOperator {
     LogicalAnd,
     /// `||`, which evaluates `right` only when `left` is false.
     LogicalOr,
+    /// `&`, on both operands converted to 32-bit signed integers.
+    BitwiseAnd,
+    /// `|`, on both operands converted to 32-bit signed integers.
+    BitwiseOr,
+    /// `^`, on both operands converted to 32-bit signed integers.
+    BitwiseXor,
 }
 
 impl BinaryOperator {
@@ -627,6 +645,9 @@ impl BinaryOperator {
             TokenKind::GreaterThanEqual => BinaryOperator::GreaterThanEqual,
             TokenKind::LogicalAnd => BinaryOperator::LogicalAnd,
             TokenKind::LogicalOr => BinaryOperator::LogicalOr,
+            TokenKind::Ampersand => BinaryOperator::BitwiseAnd,
+            TokenKind::Pipe => BinaryOperator::BitwiseOr,
+            TokenKind::Caret => BinaryOperator::BitwiseXor,
             _ => unreachable!("not a binary operator: {kind:?}"),
         }
     }
@@ -647,6 +668,9 @@ impl BinaryOperator {
             BinaryOperator::GreaterThanEqual => TokenKind::GreaterThanEqual,
             BinaryOperator::LogicalAnd => TokenKind::LogicalAnd,
             BinaryOperator::LogicalOr => TokenKind::LogicalOr,
+            BinaryOperator::BitwiseAnd => TokenKind::Ampersand,
+            BinaryOperator::BitwiseOr => TokenKind::Pipe,
+            BinaryOperator::BitwiseXor => TokenKind::Caret,
         }
     }
 }
@@ -676,6 +700,8 @@ pub enum UnaryOperator {
     Negate,
     /// `!`
     LogicalNot,
+    /// `~`, on the operand converted to a 32-bit signed integer.
+    BitwiseNot,
 }
 
 impl UnaryOperator {
@@ -684,6 +710,7 @@ impl UnaryOperator {
         match kind {
             TokenKind::Minus => UnaryOperator::Negate,
             TokenKind::LogicalNot => UnaryOperator::LogicalNot,
+            TokenKind::Tilde => UnaryOperator::BitwiseNot,
             _ => unreachable!("not a unary operator: {kind:?}"),
         }
     }
@@ -693,6 +720,7 @@ impl UnaryOperator {
         match self {
             UnaryOperator::Negate => TokenKind::Minus,
             UnaryOperator::LogicalNot => TokenKind::LogicalNot,
+            UnaryOperator::BitwiseNot => TokenKind::Tilde,
         }
     }
 }

@@ -27,16 +27,22 @@ pub mod precedence {
     pub const LOGICAL_AND: u8 = 3;
     /// `==`, `!=`, `<`, `>`, `<=` and `>=`, which share one level as in Rust.
     pub const COMPARISON: u8 = 4;
+    /// `|`.
+    pub const BITWISE_OR: u8 = 5;
+    /// `^`.
+    pub const BITWISE_XOR: u8 = 6;
+    /// `&`.
+    pub const BITWISE_AND: u8 = 7;
     /// `+` and `-`.
-    pub const ADDITIVE: u8 = 5;
+    pub const ADDITIVE: u8 = 8;
     /// `*`, `/` and `%`.
-    pub const MULTIPLICATIVE: u8 = 6;
-    /// Prefix `-` and `!`, whose operand can only be another prefix expression or a primary
-    /// one, followed by any calls.
-    pub const UNARY: u8 = 7;
+    pub const MULTIPLICATIVE: u8 = 9;
+    /// Prefix `-`, `!` and `~`, whose operand can only be another prefix expression or a
+    /// primary one, followed by any calls.
+    pub const UNARY: u8 = 10;
     /// The `(` of a call and the `.` of a member access, which bind more tightly than any
     /// operator.
-    pub const CALL: u8 = 8;
+    pub const CALL: u8 = 11;
 }
 
 // Every precedence must fit in the bits reserved for it, below the first flag bit.
@@ -122,39 +128,51 @@ pub enum TokenKind {
     LogicalOr = 38 | precedence(precedence::LOGICAL_OR),
     /// `!`, which is only a prefix operator.
     LogicalNot = 39,
+    /// `&`, the bitwise AND operator, which also comes before `self` or `mut self`.
+    Ampersand = 40 | precedence(precedence::BITWISE_AND),
+    /// `|`, the bitwise OR operator.
+    Pipe = 41 | precedence(precedence::BITWISE_OR),
+    /// `^`, the bitwise XOR operator.
+    Caret = 42 | precedence(precedence::BITWISE_XOR),
+    /// `~`, the bitwise NOT operator, which is only a prefix operator.
+    Tilde = 43,
 
     // assignment operators
     /// `=`.
-    Assign = 40 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    Assign = 44 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `+=`.
-    PlusAssign = 41 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PlusAssign = 45 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `-=`.
-    MinusAssign = 42 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    MinusAssign = 46 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `*=`.
-    StarAssign = 43 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    StarAssign = 47 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `/=`.
-    SlashAssign = 44 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    SlashAssign = 48 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
     /// `%=`.
-    PercentAssign = 45 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    PercentAssign = 49 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    /// `&=`.
+    AmpersandAssign = 50 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    /// `|=`.
+    PipeAssign = 51 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
+    /// `^=`.
+    CaretAssign = 52 | mask::IS_ASSIGNMENT_OPERATOR | precedence(precedence::ASSIGNMENT),
 
     // punctuation
-    Colon = 46,
-    Semicolon = 47,
-    Comma = 48,
+    Colon = 53,
+    Semicolon = 54,
+    Comma = 55,
     /// `(`, which is also the infix operator of a call.
-    LeftParen = 49 | precedence(precedence::CALL),
-    RightParen = 50,
-    LeftBrace = 51,
-    RightBrace = 52,
+    LeftParen = 56 | precedence(precedence::CALL),
+    RightParen = 57,
+    LeftBrace = 58,
+    RightBrace = 59,
     /// `->`, before the return type of a function.
-    Arrow = 53,
+    Arrow = 60,
     /// `.`, the infix operator of a member access, before the name of a field or method.
-    Dot = 54 | precedence(precedence::CALL),
-    /// `&`, which can only come before `self` or `mut self`.
-    Ampersand = 55,
+    Dot = 61 | precedence(precedence::CALL),
 
     /// The end of the source text.
-    Eof = 56,
+    Eof = 62,
 }
 
 impl TokenKind {
@@ -211,6 +229,10 @@ impl TokenKind {
             TokenKind::LogicalAnd => Some("&&"),
             TokenKind::LogicalOr => Some("||"),
             TokenKind::LogicalNot => Some("!"),
+            TokenKind::Ampersand => Some("&"),
+            TokenKind::Pipe => Some("|"),
+            TokenKind::Caret => Some("^"),
+            TokenKind::Tilde => Some("~"),
 
             TokenKind::Assign => Some("="),
             TokenKind::PlusAssign => Some("+="),
@@ -218,6 +240,9 @@ impl TokenKind {
             TokenKind::StarAssign => Some("*="),
             TokenKind::SlashAssign => Some("/="),
             TokenKind::PercentAssign => Some("%="),
+            TokenKind::AmpersandAssign => Some("&="),
+            TokenKind::PipeAssign => Some("|="),
+            TokenKind::CaretAssign => Some("^="),
             TokenKind::Colon => Some(":"),
             TokenKind::Semicolon => Some(";"),
             TokenKind::Comma => Some(","),
@@ -227,7 +252,6 @@ impl TokenKind {
             TokenKind::RightBrace => Some("}"),
             TokenKind::Arrow => Some("->"),
             TokenKind::Dot => Some("."),
-            TokenKind::Ampersand => Some("&"),
 
             TokenKind::IntegerLiteral
             | TokenKind::FloatLiteral

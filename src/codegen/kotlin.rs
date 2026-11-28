@@ -385,14 +385,26 @@ impl Kotlin<'_, '_> {
 
     fn emit_assignment_expression(&mut self, expression: AssignmentExpression) {
         self.emit_expression(expression.target);
-        self.output.push_str(match expression.operator {
+        let operator = match expression.operator {
             AssignmentOperator::Assign => " = ",
             AssignmentOperator::AddAssign => " += ",
             AssignmentOperator::SubtractAssign => " -= ",
             AssignmentOperator::MultiplyAssign => " *= ",
             AssignmentOperator::DivideAssign => " /= ",
             AssignmentOperator::RemainderAssign => " %= ",
-        });
+            // Double has no bitwise operations, so the operation is assigned instead. The target
+            // is a name or a field, which reads the same when emitted twice.
+            AssignmentOperator::BitwiseAndAssign => {
+                return self.emit_bitwise_assignment(expression, "and");
+            }
+            AssignmentOperator::BitwiseOrAssign => {
+                return self.emit_bitwise_assignment(expression, "or");
+            }
+            AssignmentOperator::BitwiseXorAssign => {
+                return self.emit_bitwise_assignment(expression, "xor");
+            }
+        };
+        self.output.push_str(operator);
         self.emit_value(expression.value);
     }
 
@@ -698,6 +710,10 @@ impl Kotlin<'_, '_> {
             self.output.push(')');
             return;
         }
+        if let Some(function) = bitwise_function(expression.operator) {
+            self.emit_bitwise_expression(expression.left, function, expression.right);
+            return;
+        }
         self.emit_operand(expression.left);
         self.output.push_str(match expression.operator {
             BinaryOperator::Add => " + ",
@@ -714,8 +730,62 @@ impl Kotlin<'_, '_> {
             BinaryOperator::GreaterThanEqual => " >= ",
             BinaryOperator::LogicalAnd => " && ",
             BinaryOperator::LogicalOr => " || ",
+            BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr | BinaryOperator::BitwiseXor => {
+                unreachable!("emitted above")
+            }
         });
         self.emit_operand(expression.right);
+    }
+
+    /// Emits the rest of `target = target.function(value)`, after the target, for a compound
+    /// bitwise assignment, see [`Kotlin::emit_bitwise_expression`].
+    fn emit_bitwise_assignment(&mut self, expression: AssignmentExpression, function: &str) {
+        self.output.push_str(" = ");
+        self.emit_bitwise_expression(expression.target, function, expression.value);
+    }
+
+    /// Emits `left.function(right)` for a bitwise infix `function` of Kotlin's Int, `and`,
+    /// `or` or `xor`. Double has none, so the operation is on Int operands, see
+    /// [`Kotlin::emit_int32`], and its result is converted back to Double.
+    fn emit_bitwise_expression(&mut self, left: NodeIndex, function: &str, right: NodeIndex) {
+        self.emit_int32_operation(left, function, right);
+        self.output.push_str(".toDouble()");
+    }
+
+    fn emit_int32_operation(&mut self, left: NodeIndex, function: &str, right: NodeIndex) {
+        self.emit_int32(left);
+        self.output.push('.');
+        self.output.push_str(function);
+        self.output.push('(');
+        self.emit_int32(right);
+        self.output.push(')');
+    }
+
+    /// Emits the Float64 at `node` as an Int, converted by the runtime's `toInt32`, named in
+    /// full so that it needs no import, which wraps it as ECMAScript does where Kotlin's `toInt`
+    /// would clamp it. A bitwise operation is emitted on Int operands as it is instead, since
+    /// converting its Int result to Double and back would give the same Int. It is a chain of
+    /// calls, which needs no parentheses as the receiver of another.
+    fn emit_int32(&mut self, node: NodeIndex) {
+        let (node, _) = super::operand(self.tree, node);
+        match *self.tree.node(node) {
+            Node::BinaryExpression(expression)
+                if let Some(function) = bitwise_function(expression.operator) =>
+            {
+                self.emit_int32_operation(expression.left, function, expression.right);
+            }
+            Node::UnaryExpression(expression)
+                if expression.operator == UnaryOperator::BitwiseNot =>
+            {
+                self.emit_int32(expression.argument);
+                self.output.push_str(".inv()");
+            }
+            _ => {
+                self.output.push_str("skank.toInt32(");
+                self.emit_expression(node);
+                self.output.push(')');
+            }
+        }
     }
 
     /// Emits the operand of an operation, wrapped in parentheses when it is an operation
@@ -734,11 +804,28 @@ impl Kotlin<'_, '_> {
     fn emit_unary_expression(&mut self, expression: UnaryExpression) {
         // A nested negation is parenthesized by emit_operand, so `- -1` never becomes `--1`,
         // which Kotlin and TypeScript read as a decrement and Swift rejects as `- -1`.
+        if expression.operator == UnaryOperator::BitwiseNot {
+            // see emit_bitwise_expression
+            self.emit_int32(expression.argument);
+            self.output.push_str(".inv().toDouble()");
+            return;
+        }
         self.output.push_str(match expression.operator {
             UnaryOperator::Negate => "-",
             UnaryOperator::LogicalNot => "!",
+            UnaryOperator::BitwiseNot => unreachable!("emitted above"),
         });
         self.emit_operand(expression.argument);
+    }
+}
+
+/// The infix function of Kotlin's Int for a bitwise binary `operator`, or `None` for any other.
+fn bitwise_function(operator: BinaryOperator) -> Option<&'static str> {
+    match operator {
+        BinaryOperator::BitwiseAnd => Some("and"),
+        BinaryOperator::BitwiseOr => Some("or"),
+        BinaryOperator::BitwiseXor => Some("xor"),
+        _ => None,
     }
 }
 

@@ -141,6 +141,8 @@ impl Checker<'_, '_> {
     ///   when they hold the same Unicode scalars, not when they are only canonically
     ///   equivalent, as Swift would have them.
     /// - `&&` and `||` take two Bool and produce a Bool.
+    /// - `&`, `|` and `^` take two Float64 and produce a Float64. Each operand is converted to
+    ///   a 32-bit signed integer for the operation, and the result back to a Float64.
     ///
     /// An operation on operands of any other types is reported and typed as an error, so the
     /// mistake is not reported again where its value is used.
@@ -171,6 +173,9 @@ impl Checker<'_, '_> {
             BinaryOperator::LogicalAnd | BinaryOperator::LogicalOr => {
                 both_bool.then_some(Type::Bool)
             }
+            BinaryOperator::BitwiseAnd | BinaryOperator::BitwiseOr | BinaryOperator::BitwiseXor => {
+                both_float64.then_some(Type::Float64)
+            }
         };
         if let Some(result_type) = result_type {
             return result_type;
@@ -187,9 +192,10 @@ impl Checker<'_, '_> {
         Type::Error
     }
 
-    /// The type a prefix operation produces, given the type of its operand: `-` takes a
-    /// Float64 and produces a Float64, and `!` takes a Bool and produces a Bool. Any other
-    /// operand is reported and typed as an error, as in [`Checker::check_binary_expression`].
+    /// The type a prefix operation produces, given the type of its operand: `-` and `~` take a
+    /// Float64 and produce a Float64, and `!` takes a Bool and produces a Bool. `~` converts its
+    /// operand to a 32-bit signed integer, as the binary bitwise operators do. Any other operand
+    /// is reported and typed as an error, as in [`Checker::check_binary_expression`].
     fn check_unary_expression(&mut self, node: NodeIndex, expression: UnaryExpression) -> Type {
         let argument_type = self.check_value(expression.argument);
         if argument_type == Type::Error {
@@ -197,7 +203,7 @@ impl Checker<'_, '_> {
         }
 
         let operand_type = match expression.operator {
-            UnaryOperator::Negate => Type::Float64,
+            UnaryOperator::Negate | UnaryOperator::BitwiseNot => Type::Float64,
             UnaryOperator::LogicalNot => Type::Bool,
         };
         if argument_type == operand_type {

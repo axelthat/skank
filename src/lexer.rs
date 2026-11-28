@@ -176,13 +176,19 @@ impl<'source> Lexer<'source> {
             }),
             b'&' => Ok(match self.peek(1) {
                 b'&' => self.scan_punctuation(TokenKind::LogicalAnd, 2),
+                b'=' => self.scan_punctuation(TokenKind::AmpersandAssign, 2),
                 _ => self.scan_punctuation(TokenKind::Ampersand, 1),
             }),
-            // a lone `|` starts no token yet
-            b'|' => match self.peek(1) {
-                b'|' => Ok(self.scan_punctuation(TokenKind::LogicalOr, 2)),
-                _ => Err(self.scan_unexpected_character()),
-            },
+            b'|' => Ok(match self.peek(1) {
+                b'|' => self.scan_punctuation(TokenKind::LogicalOr, 2),
+                b'=' => self.scan_punctuation(TokenKind::PipeAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Pipe, 1),
+            }),
+            b'^' => Ok(match self.peek(1) {
+                b'=' => self.scan_punctuation(TokenKind::CaretAssign, 2),
+                _ => self.scan_punctuation(TokenKind::Caret, 1),
+            }),
+            b'~' => Ok(self.scan_punctuation(TokenKind::Tilde, 1)),
             b'<' => Ok(match self.peek(1) {
                 b'=' => self.scan_punctuation(TokenKind::LessThanEqual, 2),
                 _ => self.scan_punctuation(TokenKind::LessThan, 1),

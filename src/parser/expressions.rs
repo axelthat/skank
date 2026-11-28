@@ -89,7 +89,7 @@ impl Parser<'_> {
     fn parse_prefix(&mut self) -> Option<NodeIndex> {
         if matches!(
             self.current_token.kind,
-            TokenKind::Minus | TokenKind::LogicalNot
+            TokenKind::Minus | TokenKind::LogicalNot | TokenKind::Tilde
         ) {
             return self.parse_unary_expression();
         }
