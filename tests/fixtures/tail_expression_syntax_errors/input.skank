@@ -5,6 +5,10 @@ fn returnWithoutSemicolon(a: Float64) {
     return a
 }
 
+fn bareReturnWithoutSemicolon() {
+    return
+}
+
 fn main() {
     let a = 1;
     while a > 0 {

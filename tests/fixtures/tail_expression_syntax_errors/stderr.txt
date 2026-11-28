@@ -4,54 +4,60 @@ error: Expected `;` after the return statement, but found `}`
 6 | }
   | ^
 
-error: Expected `;` after the break statement, but found `}`
-  --> input.skank:12:5
+error: Expected `;` after the return statement, but found `}`
+  --> input.skank:10:1
    |
-12 |     }
+10 | }
+   | ^
+
+error: Expected `;` after the break statement, but found `}`
+  --> input.skank:16:5
+   |
+16 |     }
    |     ^
 
 error: Expected `;` after the expression, but found `nothing`
-  --> input.skank:15:5
+  --> input.skank:19:5
    |
-15 |     nothing();
+19 |     nothing();
    |     ^^^^^^^
 
 error: Expected an expression, but found `+`
-  --> input.skank:17:31
+  --> input.skank:21:31
    |
-17 |     if a > 0 { 1 } else { 2 } + 1;
+21 |     if a > 0 { 1 } else { 2 } + 1;
    |                               ^
 
 error: Expected `;` after the variable declaration, but found `let`
-  --> input.skank:20:5
+  --> input.skank:24:5
    |
-20 |     let c = 1;
+24 |     let c = 1;
    |     ^^^
 
 error: Expected `{` after the `if` condition, but found `1`
-  --> input.skank:22:22
+  --> input.skank:26:22
    |
-22 |     let d = if a > 0 1 else 2;
+26 |     let d = if a > 0 1 else 2;
    |                      ^
    = help: The body of an `if` must be in braces, such as `if a > 0 { ... }`
 
 error: Expected `{` or `if` after `else`, but found `2`
-  --> input.skank:23:33
+  --> input.skank:27:33
    |
-23 |     let e = if a > 0 { 1 } else 2;
+27 |     let e = if a > 0 { 1 } else 2;
    |                                 ^
    = help: The body of an `else` must be in braces, such as `else { ... }`
 
 error: The value of this expression is not used
-  --> input.skank:17:16
+  --> input.skank:21:16
    |
-17 |     if a > 0 { 1 } else { 2 } + 1;
+21 |     if a > 0 { 1 } else { 2 } + 1;
    |                ^
    = help: Add `;` after the expression
 
 error: The value of this expression is not used
-  --> input.skank:17:27
+  --> input.skank:21:27
    |
-17 |     if a > 0 { 1 } else { 2 } + 1;
+21 |     if a > 0 { 1 } else { 2 } + 1;
    |                           ^
    = help: Add `;` after the expression

@@ -114,8 +114,14 @@ impl Parser<'_> {
         }
         self.advance()?;
 
+        // No expression starts with `}`, and none follows the end of the file, so a `return`
+        // before either is a bare `return` that misses its `;`, rather than one that misses
+        // its value.
         let mut argument = NodeIndex::NULL;
-        if self.current_token.kind != TokenKind::Semicolon {
+        if !matches!(
+            self.current_token.kind,
+            TokenKind::Semicolon | TokenKind::RightBrace | TokenKind::Eof
+        ) {
             argument = self.parse_expression()?;
         }
         let semicolon =
